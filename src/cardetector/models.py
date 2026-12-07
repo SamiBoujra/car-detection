@@ -26,7 +26,7 @@ def class_names(annotation_file: Path) -> list[str]:
     return [c["name"] for c in sorted(cats, key=lambda c: c["id"])]
 
 
-def load_vit(run_dir: Path, names: list[str], device: str = "cuda"):
+def load_vit(run_dir: Path, names: list[str], device: str = "cuda", attn_implementation: str | None = None):
     """Returns (model, transform, forward_kwargs, settings). Eval preprocessing = train_vit.py eval_tf."""
     os.environ["USE_HUB_KERNELS"] = "NO"   # transformers 5.x queries the Hub on train()/eval() otherwise
     import torch
@@ -38,7 +38,8 @@ def load_vit(run_dir: Path, names: list[str], device: str = "cuda"):
     model_id, size = info["model"], info["img_size"]
     cfg = AutoConfig.from_pretrained(model_id, id2label=dict(enumerate(names)),
                                      label2id={n: i for i, n in enumerate(names)})
-    model = AutoModelForImageClassification.from_config(cfg)
+    # attn_implementation="eager" is needed to return attention maps (Phase 6); default = fastest available
+    model = AutoModelForImageClassification.from_config(cfg, **({"attn_implementation": attn_implementation} if attn_implementation else {}))
     model.load_state_dict(torch.load(run_dir / "best.pt", map_location="cpu", weights_only=True))
     model.to(device).eval()
     proc = AutoImageProcessor.from_pretrained(model_id)
