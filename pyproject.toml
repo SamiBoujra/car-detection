@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "cardetector"
 version = "1.0.0"
-description = "Car model recognition on Stanford Cars: YOLO11 detector vs ViT-B/16 classifier"
+description = "Fine-grained vehicle recognition on Stanford Cars: YOLO11s detector vs ViT-B/16, calibration, hybrid inference, robustness and explainability"
 requires-python = ">=3.10"
 readme = "README.md"
 

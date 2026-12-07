@@ -1,10 +1,8 @@
-"""Make the result figures shown in the README (results/figures/*.png).
+"""Make the training and example figures in results/figures/ (the summary figures: make_report_figures.py).
 
 HOW TO RUN: click "Run Python File" in VS Code, after compare_models.py.
 
 Figures
-    model_comparison.png     top-1 / top-5 / brand accuracy of the three models
-    agreement.png            the 8,000 test images split by which model is right
     training_curves.png      YOLO and ViT learning curves
     accuracy_by_brand.png    top-1 accuracy per brand, YOLO vs ViT
     examples.png             test images with the predictions of both models
@@ -82,65 +80,6 @@ def save(fig, name: str) -> None:
 
 
 # figures
-def model_comparison(D: dict) -> None:
-    rows = D["comparison"]["models"]
-    labels = ["YOLO11s (640 px)", "ViT-B/16 (224 px, baseline)", "ViT-B/16 (384 px, improved)"]
-    colors = [YOLO_C, BASE_C, VIT_C]
-    metrics = [("top1", "Top-1 accuracy"), ("top5", "Top-5 accuracy"), ("brand", "Brand accuracy")]
-    fig, axes = plt.subplots(1, 3, figsize=(12, 3.2), sharey=True)
-    for ax, (key, title) in zip(axes, metrics):
-        vals = [100 * r[key] for r in rows]
-        y = range(len(rows))[::-1]
-        ax.barh(y, vals, color=colors, height=0.62, edgecolor="white", linewidth=2, alpha=0.9)
-        for yi, v in zip(y, vals):
-            ax.text(v - 0.4, yi, f"{v:.2f} %", va="center", ha="right", color=TEXT, fontweight="bold")
-        ax.set_xlim(80, 100)
-        ax.set_title(title)
-        ax.grid(axis="y", visible=False)
-        ax.set_xlabel("% of 8,000 test images")
-    axes[0].set_yticks(range(len(rows))[::-1], labels)
-    fig.suptitle("Stanford Cars test set: YOLO11s vs ViT-B/16", x=0.01, ha="left", fontweight="bold", fontsize=14)
-    fig.text(0.01, -0.06, "Axes start at 80 % to show the differences. YOLO top-1 = class of its best box; "
-             "YOLO top-5 is limited by how many distinct classes it detects.", color=TEXT2, fontsize=9)
-    fig.tight_layout()
-    save(fig, "model_comparison.png")
-
-
-def agreement(D: dict) -> None:
-    a = D["comparison"]["agreement"]
-    parts = [("Both correct", a["both_correct"], "#d9d9d9", TEXT),
-             ("Only YOLO correct", a["only_yolo_correct"], YOLO_C, "white"),
-             ("Only ViT correct", a["only_vit_correct"], VIT_C, TEXT),
-             ("Both wrong", a["both_wrong"], "#4d4d4d", "white")]
-    n = a["images"]
-    fig, (ax, ax2) = plt.subplots(2, 1, figsize=(12, 3.4), height_ratios=[1, 1.15])
-    left = 0
-    for label, v, c, tc in parts:
-        ax.barh(0, v, left=left, color=c, edgecolor="white", linewidth=2, height=0.7)
-        if v / n > 0.02:
-            ax.text(left + v / 2, 0, f"{v:,}", ha="center", va="center", color=tc, fontweight="bold")
-        left += v
-    ax.set_xlim(0, n)
-    ax.axis("off")
-    ax.set_title("Which model is right? All 8,000 test images", pad=10)
-
-    # zoom on the 940 images where at least one model is wrong
-    left = 0
-    for label, v, c, tc in parts[1:]:
-        ax2.barh(0, v, left=left, color=c, edgecolor="white", linewidth=2, height=0.7)
-        ax2.text(left + v / 2, 0, f"{label}\n{v} ({100 * v / n:.1f} %)", ha="center", va="center",
-                 color=tc, fontweight="bold", fontsize=9.5)
-        left += v
-    ax2.set_xlim(0, left)
-    ax2.axis("off")
-    ax2.set_title(f"Zoom on the {left} images where at least one model is wrong", fontsize=10.5, pad=6)
-    fig.text(0.01, -0.04, f"McNemar test (only-YOLO vs only-ViT): χ² = {a['mcnemar_chi2']:.2f}, "
-             f"p = {a['mcnemar_p']:.3f}.  Oracle (at least one right): {100 * a['oracle_top1']:.1f} %.",
-             color=TEXT2, fontsize=9)
-    fig.tight_layout()
-    save(fig, "agreement.png")
-
-
 def training_curves(D: dict) -> None:
     with open(ROOT / "outputs/train" / YOLO_RUN / "results.csv") as f:
         y = [{k.strip(): float(v) for k, v in r.items()} for r in csv.DictReader(f)]
@@ -256,8 +195,6 @@ def examples(D: dict) -> None:
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     D = load()
-    model_comparison(D)
-    agreement(D)
     training_curves(D)
     accuracy_by_brand(D)
     examples(D)
