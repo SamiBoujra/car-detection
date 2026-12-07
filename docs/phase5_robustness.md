@@ -137,3 +137,114 @@ Random choices are drawn from a generator seeded by (condition, image). Every mo
 * 1,950 images per condition give confidence intervals of about ±1.3 points.
 * Calibration is measured with the clean-data temperatures. A system that re-estimates image quality could do better; that is a possible extension.
 * A degradation applied to an already processed photo is not the same as a camera that produced it. The conclusions concern the trend, not absolute numbers for a given camera.
+
+## 5. Results (run of 7 December 2026)
+
+Tables: [results/phase5/metrics.md](../results/phase5/metrics.md). Per condition: [robustness.csv](../results/phase5/robustness.csv).
+
+Clean accuracy on the 1,950 images: YOLO 92.8 %, ViT 92.1 %, fusion 94.4 %, adaptive 93.9 %. The 95 % interval is about ±1.2 points per condition.
+
+![Accuracy loss per degradation and severity](../results/phase5/heatmap.png)
+
+### 5.1 The two models fail in different ways
+
+| | YOLO11s (A) | ViT-B/16 (B) |
+|---|---|---|
+| noise: shot / read / low light, mean over severities | 80 / 87 / **47 %** | 92 / 92 / **84 %** |
+| nearest-neighbour resampling, f = 3 | **35 %** | 89 % |
+| JPEG quality 4 | 25 % | 80 % |
+| haze, 1 − t = 0.6 | 63 % | 83 % |
+| **scale 0.3** (car far away) | **55 %** | **32 %** |
+| background replaced | 91 % | 88 % |
+
+* **YOLO is fragile to high-frequency corruption** (noise, aliasing, JPEG blocks) and to contrast loss. The ViT is not.
+* **The ViT is fragile to small cars; YOLO is not.** This is the Phase 2 finding again, the other way round: the ViT needs pixels on the car, and YOLO's detector finds the car at any size.
+* Neither model cares about vignetting, lateral chromatic aberration up to 1.2 %, white-balance errors up to 1 stop, or moderate exposure errors (≤ 2 points lost).
+
+  YOLO's HSV augmentation and the ViT's RandAugment cover these colour and brightness changes, so the result is expected.
+* YOLO almost never loses its box completely (≤ 2.2 % of images). What collapses is the **class score**: in low light at severity 4, the median top score falls from 0.95 to 0.16. In YOLO11 the class score is also the detection score, so an uncertain car stops being a confident detection.
+
+  This run did not store the box positions, so it cannot say whether the box is still on the car.
+
+**Why is the ViT so much more robust to noise and aliasing?** Two explanations, not tested here:
+1. **Its input pipeline low-passes the image.** The ViT resizes 640 → 384 px with an antialiasing filter. That averages about 2.8 working pixels per input pixel and reduces white-noise σ by about 1.67×, a 4.4 dB gain in SNR.
+
+   That is far too small to explain everything: the ViT still reaches 84 % in low light at about 2 dB, where YOLO is at 10 %. So this cannot be the only cause.
+2. **Training differences.** The ViT was trained with RandAugment, MixUp and CutMix and pretrained on ImageNet-21k. YOLO's training used only mosaic and HSV/geometric augmentation, and it processes the full 640 px image with stride-8 features that see every pixel.
+
+A cheap test separates the two: feed YOLO the same images low-passed to 384 px and back. If its accuracy recovers, the cause is the input pipeline; if not, it is the training.
+
+### 5.2 Physics: blur, noise and sampling
+
+![Accuracy vs MTF50, SNR and sampling](../results/phase5/physics.png)
+
+* **Blur.** For the three optical PSFs (pillbox, Gaussian, line), accuracy is *approximately* a function of MTF50.
+  * Both models keep their clean accuracy down to MTF50 ≈ 0.15 cycles/px.
+  * YOLO falls below 80 % around 0.07 cycles/px. The ViT holds more than 80 % down to about 0.05.
+  * At equal MTF50 the curves still differ by up to about 10 points: motion blur, which is anisotropic, is the most harmful for YOLO.
+
+  **So MTF50 explains most, but not all, of the effect of the PSF shape.**
+
+  The *resolution* points fall far below the others. Their MTF50 is computed from the pixel aperture only, which ignores the bilinear interpolation back to 640 px and the aliasing. That point is therefore placed too far right: a known limitation of my MTF model for this degradation, not evidence against the MTF50 explanation.
+* **Noise.** Accuracy is **not** a function of the mid-grey SNR alone. At about 13–14 dB, YOLO gives:
+  * 89 % with shot noise;
+  * 81 % in low light (Poisson + 3 e⁻ read noise);
+  * 74 % with read noise.
+
+  This is the expected physics. Shot noise scales as √signal, so dark regions keep a usable SNR. Read noise is constant, so the SNR in the shadows (tyres, grilles, window frames, the parts that distinguish models) is much lower than at mid-grey. **The relevant quantity is the SNR in the dark, discriminative regions, not at mid-grey.**
+* **Aliasing.** At the same sampling factor f = 3, area resampling, which integrates over pixels and so is anti-aliased, gives YOLO 89 %. Nearest-neighbour resampling gives 35 %. **YOLO is not hurt by the loss of resolution at f = 3, but by the aliasing artefacts.** The ViT is nearly unaffected at f = 3 (89 % in both cases), which fits the low-pass effect of its resize.
+
+### 5.3 Confidence under degradation
+
+![Calibration under degradation](../results/phase5/calibration.png)
+
+* **The ViT stays nearly calibrated.** Its mean confidence follows its accuracy across the 96 conditions.
+  * Its ECE averaged over severities is ≤ 6.4 % for every degradation.
+  * The worst single condition is 19.7 % (nearest resampling, f = 8).
+* **YOLO becomes over-confident** as images degrade.
+  * Its ECE averaged over severities reaches 27 % for nearest resampling, and 46 % in the worst single condition.
+  * At 16–29 % accuracy it still reports 39–56 % mean confidence.
+* **Confidence still ranks errors, but less well for YOLO.** The AUROC for detecting errors is:
+  * 0.85–0.88 for the ViT, falling to 0.75 at worst;
+  * 0.91 for YOLO on clean images, falling to 0.55 in the worst conditions.
+
+  A YOLO confidence threshold chosen on clean images will accept many wrong answers on degraded images.
+
+### 5.4 Fusion and adaptive inference under degradation
+
+* **Fusion helps when the models fail on different images.** At scale 0.3 the fusion reaches 62 %, against 55 % for YOLO and 32 % for the ViT. It also helps for mild degradations, about +2 points everywhere.
+* **Fusion is worse than the ViT alone when YOLO fails confidently:**
+  * low light: 80.5 vs 84.0 %;
+  * nearest resampling: 62 vs 72 %;
+  * resolution: 78 vs 80 %.
+
+  The fusion weight was fitted on clean images, and an over-confident YOLO pulls the product towards its wrong answer.
+* **The adaptive system E spends more computation on degraded images on its own.** The share of images sent to the ViT rises from 10 % on clean images to 58 % in low light and 69 % with nearest resampling. But it starts from YOLO's answer and trusts YOLO when YOLO is confidently wrong, so it inherits the same weakness.
+
+**Consequence: a fusion weight that depends on image quality would recover most of these losses.** For example, YOLO's weight could be lowered when the estimated noise level or blockiness is high. It can be evaluated without retraining: estimate quality from the image, fit the quality-dependent weights on degraded *validation* images, test on test images. This is the "adaptive model selection based on image quality" of the brief, now motivated by data.
+
+### 5.5 Representative failures
+
+![Failures](../results/phase5/failures.png)
+
+Most errors that degradation introduces are still fine-grained confusions, not random ones:
+* Quad Cab vs Crew Cab of the same Ram pickup;
+* Continental GT 2007 vs 2012;
+* Silverado Hybrid Crew Cab vs Extended Cab.
+
+The detail that separates neighbouring classes is the first thing lost. A few coarse errors appear at the strongest blur and haze (an Audi RS4 predicted as a Rolls-Royce).
+
+### 5.6 Limits
+
+* The degradations are simulated on already processed photographs (section 2). The trends are meaningful; the absolute thresholds are not those of a specific camera.
+* MTF50 of the resolution experiment ignores interpolation and aliasing.
+* Each model is a single checkpoint. 1,950 images give about ±1.2 points per condition.
+* YOLO's boxes were not stored, so detection and classification failures cannot be separated beyond the score collapse.
+
+### 5.7 What this means for degradation-aware training
+
+The results single out what such training should target:
+* **YOLO:** noise (shot, read, low light), aliasing / resampling, JPEG, blur and contrast;
+* **the ViT:** scale (small cars).
+
+These augmentations are cheap. A YOLO run with them costs about 6 h, a ViT run about 1 h, plus a check that clean accuracy is not reduced. They belong to the Phase 3 training plan rather than to a separate study.
