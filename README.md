@@ -44,6 +44,10 @@ What I take from this:
 - YOLO is a bit better on top-1 and the difference is significant (McNemar test on the 591 images where only one model is right: chi2 = 10.83, p = 0.001). It does this with 9x fewer parameters, and it is about 2x faster end to end. My guess is that it helps to localise the car first and to see it at 640 px.
 - Top-3 and top-5 are the same for both models (98.8 % top-5): when one is wrong, the right answer is almost always its 2nd or 3rd choice. (An earlier version of this README said the ViT was better at top-5; that came from counting YOLO's different boxes as guesses, which is not comparable.) Most errors across brands are the same vehicle sold under two names: Chevrolet Express / GMC Savana, Dodge / Mercedes-Benz Sprinter.
 - They don't make the same mistakes, so I combined them ([docs/phase2_hybrid.md](docs/phase2_hybrid.md)). Multiplying their calibrated probabilities gives **94.2 % top-1** (+1.8 points over YOLO). Running the ViT only on the 10 % of images where YOLO is unsure keeps 94.0 % at about 12 ms per image. Giving the ViT YOLO's crop instead of the full image helps it by 1 point; the true boxes do no better than YOLO's, so finding the car is not the hard part.
+- Under blur, noise and compression, YOLO breaks first: in low light it averages 47 % vs 84 % for the ViT, and it stays over-confident when it is wrong. The ViT breaks first when the car is very small, at 32 % vs 55 % at 0.3x scale ([docs/phase5_robustness.md](docs/phase5_robustness.md)).
+- Both models mainly use the car, not the background: their faithful explanation maps put 81–94 % of their weight inside the car box. But they rely on different parts of it ([docs/phase6_explainability.md](docs/phase6_explainability.md)).
+  - The usual Grad-CAM for YOLO turned out to be *less* faithful than greying random patches. An element-wise variant (HiResCAM) fixes this.
+  - The ViT's [CLS] features alone classify 88 % of test images by nearest neighbour.
 - When both are wrong, they often give the same wrong class (226 of 349). These are probably near-identical classes (same car, different year) or labelling errors, but I haven't checked them one by one.
 
 ### Examples
@@ -108,6 +112,7 @@ src/cardetector/          shared code
     evaluation.py             classification metrics, calibration, confidence intervals, McNemar
     models.py                 loads both models for evaluation (YOLO with its per-class scores)
     duplicates.py             test images that duplicate another photo
+    explain.py                Grad-CAM / HiResCAM, attention maps, occlusion, deletion test
     env.py                    logging, software versions
 scripts/                  in the order I run them
     prepare_dataset.py        parquet files -> images + COCO annotations
@@ -124,6 +129,7 @@ scripts/                  in the order I run them
     export_predictions.py     runs every model once, saves logits / scores / features
     evaluate_models.py        same metrics for every model (results/phase1/)
     benchmark_latency.py      latency and throughput, same protocol for both models
+    run_explain.py            explanation maps, deletion tests, YOLO embeddings (results via evaluate_explain.py)
 docs/                     audit, research roadmap, evaluation method
 app/car_detector_app.py   desktop app (PySide6)
 results/figures/          figures

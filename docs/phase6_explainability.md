@@ -183,3 +183,154 @@ Quantitative claims are limited to:
 * Correct vs wrong predictions are two different image groups, so they are resampled separately. The error sets are over-sampled on purpose, so "wrong" images are also harder images: a difference in the maps is a correlation, not a cause.
 * **Display:** the image is dimmed where the map is low, brightness 0.15 + 0.85 · M / max M. No colour map is laid over the photo.
 
+
+## Results
+
+Full tables: [results/phase6/metrics.md](../results/phase6/metrics.md).
+* Images: 195 random (1 per class), plus 75 YOLO errors and 75 ViT errors.
+* Intervals are 95 % bootstrap.
+
+![Example maps](../results/phase6/gallery.png)
+
+### 1. Faithfulness
+
+![Deletion curves](../results/phase6/deletion.png)
+
+Deletion AUC on the random set (lower = the map finds what the prediction depends on):
+
+| model | method | AUC | vs random order | better than random on |
+|---|---|---|---|---|
+| YOLO | random order | 0.393 | | |
+| | Grad-CAM | 0.492 | **+0.100** [0.075, 0.125] | 28 % of images |
+| | HiResCAM | 0.272 | −0.121 [−0.138, −0.103] | 83 % |
+| | occlusion (reference) | 0.207 | −0.186 | 89 % |
+| ViT | random order | 0.555 | | |
+| | rollout | 0.241 | −0.313 | 98 % |
+| | grad-attention | **0.183** | −0.372 [−0.389, −0.354] | 99 % |
+| | occlusion (reference) | 0.236 | −0.318 | 97 % |
+
+* **Grad-CAM on YOLO is worse than a random cell order** on 195 images, not only in the 24-image pilot. Its maps put 35 % of their mass inside the car box, which covers 55 % of the image: less than a uniform map would. Ten of its maps are entirely zero after the ReLU.
+  * This is a failure of the method for a single-anchor detection score, not a property of the model. The element-wise HiResCAM at the same layer, from the same gradient, is faithful.
+  * Practical lesson: Grad-CAM pictures of a detector's classification should not be trusted without a deletion test.
+* **Every other map beats random order** on most images. The best is the ViT's gradient-weighted attention.
+* **The occlusion maps** rank the first few cells best, as expected, since they are built from single-cell deletions. After about 20 % of the image is greyed, their curves flatten: cells that matter only *together* are ranked low by a one-cell-at-a-time map.
+* **The random-order baselines differ:** 0.39 for YOLO, 0.56 for the ViT. Greying random patches destroys YOLO's prediction about twice as fast. Its evidence is less redundant, or grey patches disturb it more; the test cannot separate the two. This matches Phase 5, where YOLO was the less robust model to local corruptions. AUCs are therefore compared **within** a model, against its own random order, not across models.
+
+### 2. Car or background?
+
+The true box covers on average 55 % of the working image.
+
+| map | mass inside the box |
+|---|---|
+| YOLO HiResCAM | 0.94 |
+| YOLO occlusion | 0.85 |
+| ViT occlusion | 0.84 |
+| ViT grad-attention | 0.81 |
+| ViT rollout | 0.65 |
+| YOLO Grad-CAM | 0.35 |
+
+* **Both models rely mainly on the car.** All faithful maps put 81–94 % of their mass inside the box, 26–39 points above a uniform map.
+* **Rollout spreads over the background** (+9 points only). It is class-independent: it shows where the [CLS] token gathers information, not what decides the class.
+* **Limit:** the box is a rectangle, so "inside" still includes some road and sky. The measure can show reliance on distant background, not on the pixels next to the car.
+
+### 3. Do the methods agree?
+
+Spearman correlation on the 8 × 8 grid, same image vs **different images** (shared layout only):
+
+| pair | same image | different images |
+|---|---|---|
+| ViT rollout vs ViT grad-attention | 0.77 | 0.43 |
+| YOLO HiResCAM vs ViT grad-attention | 0.55 | 0.45 |
+| ViT grad-attention vs ViT occlusion | 0.29 | 0.14 |
+| YOLO HiResCAM vs YOLO occlusion | 0.26 | 0.18 |
+| YOLO occlusion vs ViT occlusion | 0.11 | 0.05 |
+| YOLO Grad-CAM vs YOLO occlusion | −0.02 | −0.06 |
+
+* **Agreement is low once layout is removed.** A large part of every raw correlation comes from the cars being in the middle of the photos.
+* **Within a model,** gradient maps and occlusion agree only weakly (+0.08 to +0.15 above the reference). Different methods answer different questions: local sensitivity vs the effect of removing a region. One map alone is therefore not "the" explanation.
+* **Across models,** the two occlusion maps (the only identical method) agree barely above layout (0.11 vs 0.05). Within the car, **YOLO and the ViT depend on different regions.** This is consistent with Phase 2, where their errors were complementary and their fusion gained 1.8 points. It is consistent with that finding, but does not prove a cause.
+
+### 4. Stability under degradation
+
+![Stability](../results/phase6/stability.png)
+
+Spearman between the clean map and the degraded map, same target class:
+
+| method | Gaussian PSF σ=2 | low light 60 e⁻ | JPEG q=8 |
+|---|---|---|---|
+| YOLO HiResCAM | 0.77 | 0.67 | 0.76 |
+| YOLO occlusion | 0.40 | 0.23 | 0.34 |
+| ViT grad-attention | 0.95 | 0.91 | 0.92 |
+| ViT occlusion | 0.59 | 0.55 | 0.54 |
+
+Share of predictions that change:
+
+| | Gaussian PSF | low light | JPEG |
+|---|---|---|---|
+| YOLO | 14 % | 48 % | 21 % |
+| ViT | 9 % | 9 % | 11 % |
+
+* **The ViT's evidence barely moves when the image degrades.** YOLO's evidence is reorganised, most of all by low-light noise. This is the same ordering as the accuracy results of Phase 5. YOLO's errors under noise are therefore not a mere drop in confidence: the regions that support its decision change.
+* **Occlusion maps are the least stable for both models.** They measure probability *drops*, and these shrink and reshuffle when the degraded image is already less confident.
+* **Caution:** stability is necessary, not sufficient. A map that ignored the image would be perfectly stable. Rollout is the most stable map of all (0.94–0.97) and also the least class-specific.
+
+### 5. Correct vs wrong predictions
+
+Difference correct − wrong in "deletion AUC minus random" (negative = maps more faithful on correct predictions):
+
+| model | method | difference |
+|---|---|---|
+| ViT | grad-attention | −0.052 [−0.084, −0.017] |
+| ViT | rollout | −0.043 [−0.076, −0.007] |
+| YOLO | HiResCAM | −0.019 [−0.050, +0.010] |
+| YOLO | occlusion | −0.003 [−0.033, +0.029] |
+
+* The raw AUC is not used: it is confounded by p_0, which is lower for wrong predictions.
+* **Map share inside the car box:** no difference larger than 3 points for any method.
+* **Wrong predictions are not explained by the models looking at the background.** They look at the car as much as when they are right.
+  * The gallery's errors are sibling classes: Audi TTS Coupe vs TT Hatchback; Silverado 2500HD Regular Cab vs 1500 Hybrid Crew Cab; Audi R8 vs Bugatti Veyron on a dark, low-contrast photo.
+  * This fits the Phase 1 picture: errors are fine-grained confusions, not localisation failures. Phase 2 found the same, since true boxes did not help.
+* For the ViT, the maps of wrong predictions are slightly less faithful: the decision rests less on any one region.
+* **Caveat:** the error images were over-sampled and are harder images, so these are correlations.
+
+**Parts of the car (visual only, no part annotations):**
+* Faithful maps often light up headlights and the grille / badge area (gallery rows 1, 2, 4), and the tail-light for the pick-up seen from the back.
+* This cannot be quantified with Stanford Cars.
+
+### 6. Feature space
+
+Nearest training images of each clean test image (7,959 queries, 6,888 training images):
+
+| embedding | 1-NN | 10-NN vote | same brand in 10 NN | same body type in 10 NN |
+|---|---|---|---|---|
+| ViT [CLS], 768-d | **88.0 %** [87.3, 88.7] | 89.8 % | 0.90 | 0.92 |
+| YOLO layer-22 global average, 512-d | 53.9 % [52.8, 55.0] | 57.3 % | 0.45 | 0.57 |
+| chance | 0.5 % | | 0.05 | 0.15 |
+
+![PCA](../results/phase6/pca.png)
+
+![Retrieval](../results/phase6/retrieval.png)
+
+* **The ViT's [CLS] space is almost class-separable on its own.** Nearest-neighbour search reaches 88.0 %, against 91.4 % for its trained linear head. Neighbours share the brand 90 % and the body type 92 % of the time.
+  * The first two principal components carry only 3 % of the variance each. Even so, they order body types from coupés and convertibles to SUVs, vans and pick-ups.
+* **YOLO's pooled feature is far above chance but much weaker.**
+  * Its first two components (33 % of the variance) show no body-type structure at all.
+  * In the retrieval examples its neighbours share the **scene** more than the model: a studio shot retrieves other studio shots of other sedans, and a parking-lot photo retrieves parking lots.
+  * **This is not a fair verdict on YOLO's representation.** YOLO classifies from the features *at one anchor*, after its classification convolutions. An average over the whole image, background included, is not what its classifier reads. The result shows that YOLO's class information is **local**, while a large share of the variance of its whole-image features is scene and pose.
+  * A per-box descriptor (features pooled inside the predicted box) would be the right comparison. It needs another GPU pass and was not run.
+
+### Summary
+
+1. **Use the deletion test before trusting any map.** Standard Grad-CAM, the most common choice for YOLO, is worse than random here. HiResCAM, from the same gradient, is faithful.
+2. **Both models rely on the car, not the background.** Their errors happen while looking at the car: fine-grained confusions, not shortcut learning that this test can detect.
+3. **YOLO and the ViT depend on different parts of the car.** This is consistent with their complementary errors (Phase 2).
+4. **Under noise, YOLO's evidence moves and its predictions change**, while the ViT's stays put. This is the same ordering as Phase 5.
+5. **The ViT's embedding is nearly a classifier on its own** (88 % 1-NN). YOLO's whole-image feature mostly encodes the scene.
+
+### Limitations
+
+* The maps are evaluated at an 8 × 8 cell resolution, with grey as the deletion value. Grey patches are out of distribution, so part of any probability drop is the reaction to an unusual patch.
+* The HiResCAM layer was chosen on 24 images that are part of the random set.
+* There are no part annotations, so no quantitative claims about parts.
+* The random set has one image per class (195), so per-class statements are not possible.
+* "Unknown vehicles" are deferred to Phase 4.

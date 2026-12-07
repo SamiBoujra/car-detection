@@ -167,7 +167,7 @@ def plot_gallery(d, names, out: Path) -> None:
         if kind == "random":
             pool = pool[(d["yolo_pred"][pool] == d["labels"][pool]) & (d["vit_pred"][pool] == d["labels"][pool])]
         rows += list(rng.choice(pool, min(n, len(pool)), replace=False))
-    fig, axes = plt.subplots(len(rows), 1 + len(METHODS), figsize=(2.1 * (1 + len(METHODS)), 1.75 * len(rows)), squeeze=False)
+    fig, axes = plt.subplots(len(rows), 1 + len(METHODS), figsize=(2.1 * (1 + len(METHODS)), 2.15 * len(rows)), squeeze=False)
     for r, i in enumerate(rows):
         img = load_work("test", str(d["files"][i]))
         x1, y1, x2, y2 = d["box"][i]
