@@ -40,8 +40,10 @@ def with_abstentions(P: np.ndarray, valid: np.ndarray | None) -> np.ndarray:
 
 # accuracy-type metrics
 def topk_hits(scores: np.ndarray, y: np.ndarray, k: int, valid: np.ndarray | None = None) -> np.ndarray:
-    """(N,) bool: true class among the k highest scores of the same image."""
-    top = np.argpartition(-scores, kth=min(k, scores.shape[1]) - 1, axis=1)[:, :k]
+    """(N,) bool: true class among the k highest scores of the same image.
+    Ties are broken towards the lower class index, as argmax does, so that top-1 here equals the accuracy of
+    predictions(). Ties are real: the ViT logits were exported in bf16 (~3 significant digits)."""
+    top = np.argsort(-scores, axis=1, kind="stable")[:, :k]
     hit = (top == y[:, None]).any(1)
     return hit if valid is None else hit & valid
 

@@ -86,3 +86,13 @@ def test_fast_macro_f1_matches_full_computation():
     from cardetector.evaluation import macro_f1, predictions
     full = classification_metrics(S, y, np.arange(12), valid)["macro_f1"]
     assert macro_f1(predictions(S, valid), y, 12) == pytest.approx(full)
+
+
+def test_topk_ties_follow_argmax():
+    from cardetector.evaluation import predictions, topk_hits
+    s = np.array([[0.5, 0.5, 0.0], [0.1, 0.7, 0.7]])
+    y = np.array([1, 2])
+    assert not topk_hits(s, y, 1).any()                       # argmax picks the lower index: 0 and 1
+    assert (topk_hits(s, y, 1) == (predictions(s) == y)).all()
+    assert topk_hits(s, y, 2).all()
+

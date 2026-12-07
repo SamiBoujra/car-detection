@@ -132,7 +132,9 @@ The conclusion "YOLO11s is slightly better on top-1" is therefore correct for th
 
 ### 4.4 Statistical significance
 
-The audit recomputed the significance figures from the saved per-image predictions:
+The audit recomputed the significance figures from the saved per-image predictions.
+
+> **Later correction (Phase 1).** The ViT top-1 below (91.44 %) breaks two exact bf16 logit ties in the ViT's favour. With ties broken as argmax does, consistently with the confusion matrix, the ViT top-1 is 91.41 %. YOLO's lead is then +1.04 points: 339 vs 256 discordant images, p = 0.00076. The table is kept as it was computed at the audit; see [phase1_evaluation.md](phase1_evaluation.md), section 7.
 
 | | value |
 |---|---|

@@ -61,7 +61,7 @@ Phase 10 report  (last)
 | ViT trained on GT crops (and evaluated on YOLO crops) | 1, then 3 seeds | ~1 h each | completes architecture C |
 | Seeds for the ViT baseline | +2 | ~2 h | training variance of the main comparison |
 | Seeds for YOLO | +2 | ~12 h | same; **expensive, to discuss** |
-| ViT ablation: leave-one-out over the 7 changes, 3 seeds | 7 × 3 = 21 (+2 seeds of the full model, counted above) | ~20 h | attribute the 85.97 → 91.44 gain |
+| ViT ablation: leave-one-out over the 7 changes, 3 seeds | 7 × 3 = 21 (+2 seeds of the full model, counted above) | ~20 h | attribute the 85.94 → 91.41 gain |
 | ViT with aspect-preserving (letterbox) input | 3 | ~3 h | audit issue 11 |
 | Degradation-aware training (Phase 5) | 1–3 | 1–3 h | only after the robustness evaluation shows where it fails |
 | Held-out-class OOD protocol (train without k classes) | 1–3 | 1–3 h | the only OOD test where "unknown" means an unseen car model |

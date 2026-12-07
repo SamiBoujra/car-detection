@@ -152,15 +152,20 @@ I will interpret the results only after seeing them. Phase 2 starts only after t
 
 Full tables: [results/phase1/metrics.md](../results/phase1/metrics.md) and [results/phase1/latency.md](../results/phase1/latency.md).
 
-**Sanity check.** On all 8,000 test images, the YOLO box chosen before NMS is the same box `predict()` returns, and the top-1 numbers reproduce the earlier ones exactly: 92.45 % and 91.44 %.
+**Sanity check.** On all 8,000 test images, the YOLO box chosen before NMS is the same box `predict()` returns, and YOLO's top-1 reproduces the earlier number exactly (92.45 %).
+
+**Correction (7 December 2026).** The ViTs were exported in bf16, which keeps about 3 significant digits. As a result, the two highest logits are *exactly equal* on 19 test images for the 384 px ViT and on 25 for the 224 px ViT. YOLO has no such ties.
+* The first version of this evaluation broke ties arbitrarily for top-k but towards the lower class index for the confusion matrix and F1. The two rules disagreed on 2 images per ViT.
+* Top-k now uses the same rule as argmax. The ViT top-1 values changed by −0.03 points: 384 px from 91.44 to **91.41 %**, 224 px from 85.97 to **85.94 %**. The 91.44 % of the training log is the earlier tie-breaking.
+* Every table below uses the corrected rule.
 
 ### Accuracy
 
 | | YOLO11s | ViT-B/16 384 | ViT-B/16 224 |
 |---|---:|---:|---:|
-| top-1, full | 92.45 | 91.44 | 85.97 |
-| top-1, clean (7,959 images) | 92.73 | 91.77 | 86.29 |
-| top-3 | 98.12 | 98.02 | 94.97 |
+| top-1, full | 92.45 | 91.41 | 85.94 |
+| top-1, clean (7,959 images) | 92.73 | 91.75 | 86.25 |
+| top-3 | 98.12 | 98.01 | 94.95 |
 | top-5 | **98.84** | 98.79 | 96.53 |
 | macro F1 | 92.29 | 91.30 | 85.90 |
 | brand | 96.89 | 97.00 | 92.46 |
@@ -169,8 +174,8 @@ Full tables: [results/phase1/metrics.md](../results/phase1/metrics.md) and [resu
    * With the old definition (distinct classes among YOLO's boxes), YOLO's top-5 was 93.88 %. With a proper ranking of the classes of its best box, it is 98.84 %, the same as the ViT (98.79 %). Top-3 is also equal.
    * So the two models differ only in which class they rank first. When YOLO is wrong, the right answer is almost always its 2nd or 3rd choice, as it is for the ViT.
 2. **YOLO's top-1 lead holds on the clean test set:**
-   * +0.95 points, paired 95 % CI [+0.36, +1.55], McNemar p = 0.002;
-   * on the full set, +1.01 points.
+   * +0.98 points, paired 95 % CI [+0.39, +1.57], McNemar p = 0.0015;
+   * on the full set, +1.04 points [+0.44, +1.64], with 339 vs 256 images where only one model is right (p = 0.00076).
 
    As in Phase 0, this is a statement about these two checkpoints, not about the two training recipes, because each model was trained with a single seed.
 3. **Removing the 41 duplicated test images raises every model by about 0.3 points.** Those images are mostly label conflicts, so the models are penalised on them for a labelling problem.

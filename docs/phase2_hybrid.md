@@ -154,8 +154,8 @@ Full table: [results/phase2/metrics.md](../results/phase2/metrics.md). Latencies
 | system | top-1 full | top-1 clean | top-5 | NLL | vs YOLO [95 % CI] | est. ms |
 |---|---:|---:|---:|---:|---|---:|
 | A YOLO11s | 92.45 | 92.73 | 98.84 | 0.292 | - | 10.1 |
-| B ViT-B/16 384 | 91.44 | 91.77 | 98.79 | 0.347 | −1.04 [−1.61, −0.45] | 18.9 |
-| C YOLO box → tight crop → ViT | 92.44 | 92.75 | 98.94 | 0.305 | −0.03 [−0.60, +0.55] | 24.9 |
+| B ViT-B/16 384 | 91.41 | 91.75 | 98.79 | 0.347 | −1.04 [−1.61, −0.45] | 18.9 |
+| C YOLO box → tight crop → ViT | 92.42 | 92.74 | 98.94 | 0.305 | −0.03 [−0.60, +0.55] | 24.9 |
 | D log-linear fusion A + B | 94.21 | 94.55 | 99.39 | 0.224 | **+1.76 [+1.41, +2.14]** | 28.9 |
 | D log-linear fusion A + C | **94.34** | **94.65** | 99.40 | **0.216** | +1.89 [+1.49, +2.29] | 24.9 |
 | E adaptive (ViT on 10 % of images) | 94.04 | 94.37 | 99.29 | 0.246 | +1.59 [+1.25, +1.94] | **12.0** |
@@ -167,7 +167,7 @@ Full table: [results/phase2/metrics.md](../results/phase2/metrics.md). Latencies
 ![ROI variants](../results/phase2/roi_variants.png)
 
 1. **A tight crop helps the full-image ViT by +1.01 points** (paired 95 % CI [+0.57, +1.45], McNemar p = 10⁻⁵ against B), even though the ViT was never trained on crops. It only reaches YOLO's level, though, not above it.
-2. **True boxes are no better than YOLO's boxes** (92.36 vs 92.44; the true-box version is slightly lower, within noise). The median IoU of YOLO's box is 0.965, and only 3 of C's 606 errors have a YOLO box with IoU < 0.5. **Localisation is not a bottleneck in this dataset.**
+2. **True boxes are no better than YOLO's boxes** (92.36 vs 92.42; the true-box version is slightly lower, within noise). The median IoU of YOLO's box is 0.965, and only 3 of C's 606 errors have a YOLO box with IoU < 0.5. **Localisation is not a bottleneck in this dataset.**
 3. **Where the gain comes from: resolution, not background removal.** The *background masked* variant keeps the full frame, so the car stays at its original scale, and removes the context. It is no better than the plain ViT (+0.12, p = 0.46). The tight crop removes the same context *and* enlarges the car: a car covering 54 % of the image (median) fills the whole 384 × 384 input, which means about 1.8× more pixels on the car. So the ViT gains from **seeing the car larger**, not from seeing less background.
 
    The 640 px YOLO, which keeps more pixels, being the best single model fits the same explanation. This is an inference from two variants, not a controlled resolution experiment. That experiment belongs to Phase 3.
