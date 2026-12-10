@@ -1,5 +1,5 @@
 # MLflow tracking and model registry. Relative paths are resolved from the repository root.
-# Launch the UI / server (same database):  mlflow server --backend-store-uri sqlite:///mlflow.db --port 5000
+# Launch the UI / server (same database):  mlflow server --backend-store-uri sqlite:///mlflow.db --port 5000 --workers 1
 #   then open http://127.0.0.1:5000
 
 tracking_uri: sqlite:///mlflow.db      # or http://127.0.0.1:5000 when the server runs (Docker Compose, Step F)

@@ -233,7 +233,7 @@ python scripts/model_registry.py register         # new version (alias challenge
 python scripts/model_registry.py promote 1
 python scripts/model_registry.py list
 python scripts/model_registry.py load-test
-mlflow server --backend-store-uri sqlite:///mlflow.db --port 5000   # UI at http://127.0.0.1:5000
+mlflow server --backend-store-uri sqlite:///mlflow.db --port 5000 --workers 1   # UI at http://127.0.0.1:5000
 ```
 
 ### Limits
@@ -241,5 +241,6 @@ mlflow server --backend-store-uri sqlite:///mlflow.db --port 5000   # UI at http
 * Each registered version holds a copy of both weight files (about 350 MB), as needed for a self-contained model.
 * The latency in the policy is the Phase 2 estimate. Step D replaces it with a measured end-to-end value of the service.
 * Rollback and the champion regression rule are tested on dummy models. On the real store there is a single version, because a second version of the same weights would only duplicate 350 MB.
+* On Windows, start the MLflow server with `--workers 1`: with the default 4 worker processes, sharing the socket fails for one of them (WinError 10022) and it is restarted.
 * The pyfunc model still needs the Hugging Face cache for the ViT architecture (see Step A); fixed in Step F.
 * The research training scripts do not log to MLflow while they run. Their results enter MLflow through the import. Live logging is added to them when they are next run (Phase 3), not by re-training now.
