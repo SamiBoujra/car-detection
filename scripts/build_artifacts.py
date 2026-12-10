@@ -9,6 +9,8 @@ the stored test predictions must reproduce the Phase 1 / Phase 2 top-1 to 0.01 p
 decision code is the code that produced the reported numbers.
 
 Outputs: artifacts/class_map.json, artifacts/calibration.json
+MLflow (if LOG_TO_MLFLOW): one run in car-recognition/calibration, tagged source=executed, with the parameters,
+the replayed top-1 per strategy, the ViT share of the adaptive strategy, and both files as artifacts.
 """
 
 from __future__ import annotations
@@ -32,6 +34,7 @@ YOLO_WEIGHTS = ROOT / "outputs" / "train" / "yolo11s_cars" / "weights" / "best.p
 VIT_WEIGHTS = ROOT / "outputs" / "vit" / "vit_b16_384_improved" / "best.pt"
 OUT = ROOT / "artifacts"
 TOLERANCE = 1e-4                       # 0.01 point
+LOG_TO_MLFLOW = True                   # record the build in MLflow (configs/mlflow.yaml)
 
 
 def published_top1() -> dict[str, float]:
@@ -60,7 +63,7 @@ def main() -> None:
     v = np.load(PRED / "vit_b16_384_improved" / "test.npz")
     assert (y["files"] == v["files"]).all()
     labels, ref = y["labels"], published_top1()
-    got = {}
+    got, vit_share = {}, None
     for s in STRATEGIES:
         P, route = decide(s, cal, scores=y["scores"].astype(np.float64), valid=y["n_boxes"] > 0,
                           vit_logits=v["logits"].astype(np.float64))
@@ -69,6 +72,8 @@ def main() -> None:
             ok &= (y["n_boxes"] > 0) | (route if route is not None else False)
         got[s] = float(ok.mean())
         extra = f"   ViT called on {route.mean():.2%} of images" if route is not None else ""
+        if route is not None:
+            vit_share = float(route.mean())
         status = "OK" if abs(got[s] - ref[s]) < TOLERANCE else "MISMATCH"
         print(f"{s:9s} replay {100 * got[s]:.2f} %   published {100 * ref[s]:.2f} %   {status}{extra}")
         if status != "OK":
@@ -78,6 +83,29 @@ def main() -> None:
     cal.save(OUT / "calibration.json")
     ClassMap.from_coco(ANNOTATIONS).save(OUT / "class_map.json")
     print(f"written: artifacts/calibration.json (version {cal.version}), artifacts/class_map.json")
+    if LOG_TO_MLFLOW:
+        log_build(cal, got, vit_share)
+
+
+def log_build(cal: Calibration, got: dict[str, float], vit_share: float | None) -> None:
+    import mlflow
+
+    from cardetector.config import load_mlflow_config
+    from cardetector.tracking import executed_run, setup
+    cfg = load_mlflow_config()
+    setup(cfg)
+    with executed_run(cfg, "calibration", f"serving artifacts {cal.version}",
+                      {"calibration_version": cal.version, "params_source_commit": cal.provenance["source_commit"]}):
+        mlflow.log_params({"t_yolo": cal.t_yolo, "t_vit": cal.t_vit, "fusion_w": cal.fusion_w, "fusion_t": cal.fusion_t,
+                           "adaptive_tau": cal.adaptive_tau, "adaptive_signal": cal.adaptive_signal,
+                           "yolo_weights_sha256": cal.provenance["yolo_weights_sha256"],
+                           "vit_weights_sha256": cal.provenance["vit_weights_sha256"]})
+        mlflow.log_metrics({f"replay_test_top1.{k}": v for k, v in got.items()})
+        if vit_share is not None:
+            mlflow.log_metric("replay_adaptive_vit_share", vit_share)
+        mlflow.log_artifact(str(OUT / "calibration.json"))
+        mlflow.log_artifact(str(OUT / "class_map.json"))
+    print(f"logged to MLflow: {cfg.tracking_uri}")
 
 
 if __name__ == "__main__":

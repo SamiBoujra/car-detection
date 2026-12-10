@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG = ROOT / "configs" / "serving.yaml"
+DEFAULT_MLFLOW_CONFIG = ROOT / "configs" / "mlflow.yaml"
 ENV_PREFIX = "CARDET__"
 
 Strategy = Literal["yolo", "vit", "fusion", "adaptive"]
@@ -106,3 +107,48 @@ def load_config(path: str | Path | None = None, overrides: dict | None = None,
     data = _merge(data, _env_overrides(dict(os.environ) if env is None else env))
     data = _merge(data, overrides or {})
     return ServingConfig.model_validate(data)
+
+
+# MLflow
+class RegistryConfig(_Strict):
+    model_name: str = "car-recognizer"
+    champion_alias: str = "champion"
+    challenger_alias: str = "challenger"
+    previous_alias: str = "previous"
+
+
+class PromotionPolicy(_Strict):
+    strategy: Strategy = "adaptive"
+    min_top1: float = Field(ge=0, le=1)
+    max_ece: float = Field(ge=0, le=1)
+    max_latency_ms: float = Field(gt=0)
+    min_robustness_top1: float = Field(ge=0, le=1)
+    max_top1_drop_vs_champion: float = Field(ge=0, le=1)
+
+
+class MlflowConfig(_Strict):
+    tracking_uri: str
+    artifact_root: Path
+    experiments: dict[str, str]
+    registry: RegistryConfig = RegistryConfig()
+    promotion_policy: PromotionPolicy
+
+    @model_validator(mode="after")
+    def _resolve(self) -> "MlflowConfig":
+        if not self.artifact_root.is_absolute():
+            self.artifact_root = (ROOT / self.artifact_root).resolve()
+        if self.tracking_uri.startswith("sqlite:///") and not Path(self.tracking_uri[10:]).is_absolute():
+            self.tracking_uri = "sqlite:///" + (ROOT / self.tracking_uri[10:]).resolve().as_posix()
+        return self
+
+
+def load_mlflow_config(path: str | Path | None = None, overrides: dict | None = None,
+                       env: dict[str, str] | None = None) -> MlflowConfig:
+    """Same precedence as load_config; environment prefix CARDET_MLFLOW__ (e.g. CARDET_MLFLOW__TRACKING_URI)."""
+    path = Path(path or os.environ.get("CARDET_MLFLOW_CONFIG", DEFAULT_MLFLOW_CONFIG))
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    env = dict(os.environ) if env is None else env
+    data = _merge(data, _env_overrides({k.replace("CARDET_MLFLOW__", ENV_PREFIX, 1): v for k, v in env.items()
+                                        if k.startswith("CARDET_MLFLOW__")}))
+    data = _merge(data, overrides or {})
+    return MlflowConfig.model_validate(data)

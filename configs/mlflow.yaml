@@ -1,0 +1,32 @@
+# MLflow tracking and model registry. Relative paths are resolved from the repository root.
+# Launch the UI / server (same database):  mlflow server --backend-store-uri sqlite:///mlflow.db --port 5000
+#   then open http://127.0.0.1:5000
+
+tracking_uri: sqlite:///mlflow.db      # or http://127.0.0.1:5000 when the server runs (Docker Compose, Step F)
+artifact_root: mlartifacts             # where run and model files are stored (not committed to Git)
+
+experiments:                           # one experiment per kind of study
+  yolo: car-recognition/yolo
+  vit: car-recognition/vit
+  calibration: car-recognition/calibration
+  hybrid: car-recognition/hybrid
+  adaptive: car-recognition/adaptive
+  robustness: car-recognition/robustness
+  explainability: car-recognition/explainability
+  registry: car-recognition/registry
+
+registry:
+  model_name: car-recognizer           # the deployable unit: YOLO + ViT + calibration + class map
+  champion_alias: champion             # what production loads: models:/car-recognizer@champion
+  challenger_alias: challenger         # newest registered candidate
+  previous_alias: previous             # the champion before the last promotion (target of a rollback)
+
+# A candidate becomes champion only if every rule passes (scripts/registry.py promote).
+# Thresholds are set from the verified baseline (docs/mlops_roadmap.md, section 3) with small margins.
+promotion_policy:
+  strategy: adaptive                   # the strategy the metrics below refer to
+  min_top1: 0.935                      # baseline 0.9404
+  max_ece: 0.03                        # baseline 0.0156
+  max_latency_ms: 15.0                 # baseline 12.0 (estimate from Phase 1 stage timings)
+  min_robustness_top1: 0.80            # mean over the Phase 5 degradations, baseline 0.85
+  max_top1_drop_vs_champion: 0.002     # a candidate may not be worse than the current champion by more

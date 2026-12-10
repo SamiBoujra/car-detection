@@ -154,3 +154,92 @@ The research scripts and their settings blocks are unchanged.
 * The research scripts still use their settings blocks; their parameters move to `params.yaml` with the DVC pipeline (Step C).
 * `load_vit` still reads the ViT architecture through `AutoConfig.from_pretrained`, which needs the Hugging Face cache (or network) once. To be fixed for containers (Step F).
 
+
+## 8. Step B: done (10 December 2026)
+
+### What was added
+
+| file | role |
+|---|---|
+| `configs/mlflow.yaml` | tracking database, artifact folder, experiment names, registry aliases, promotion policy |
+| `src/cardetector/config.py` | `MlflowConfig`, `PromotionPolicy`, `load_mlflow_config` (environment overrides `CARDET_MLFLOW__KEY`) |
+| `src/cardetector/tracking.py` | experiments, standard run tags (source, git commit, uncommitted changes, dataset version, source files), idempotent import runs |
+| `src/cardetector/registry.py` | the hybrid system as one MLflow pyfunc model (YOLO weights + ViT run + calibration + class map + serving settings, around `Predictor`); `check_policy`, `promote`, `rollback`, `versions`, `compare` |
+| `scripts/mlflow_import_history.py` | imports the existing results into MLflow, without re-computing them |
+| `scripts/model_registry.py` | `register`, `list`, `compare`, `promote`, `rollback`, `load-test` |
+| `scripts/build_artifacts.py` | now also records each build as an MLflow run |
+| `tests/test_registry.py` | 12 CPU tests: every policy rule, promotion, refusal, forced promotion, rollback, on a temporary store |
+
+MLflow stores its data in `mlflow.db` (SQLite) and `mlartifacts/`; both are ignored by Git and can be rebuilt with the two commands below.
+
+### Tracking: two kinds of run
+
+Every run carries the tag `source`:
+
+* `imported`: results that already existed, read from the committed results files. The tags `source_files` and `source_commit` name the files and their last commit, so every number in MLflow can be traced to a committed file. Running the import again skips the runs already imported.
+* `executed`: something run with MLflow active (the build of the serving artifacts, a registration).
+
+| experiment | runs | content |
+|---|---|---|
+| yolo | 1 | training settings, 80 epochs of curves, test top-1/3/5, F1, brand accuracy, NLL / Brier / ECE before and after scaling, temperature, latency fp32 and fp16, throughput, GPU memory, box AP, model size, per-class table, confusion matrix |
+| vit | 2 | the same for ViT-B/16 224 and 384 (latency for 384 only, as in Phase 1) |
+| calibration | 3 + 1 | temperature scaling per model; the build of `artifacts/` (replayed top-1 per strategy) |
+| hybrid | 18 | every Phase 2 crop and fusion variant, the agreement analysis |
+| adaptive | 1 | architecture E, its threshold and its operating points |
+| robustness | 21 | one run per degradation, metrics per severity (MLflow step = severity), and the summary figures |
+| explainability | 1 | Phase 6 metrics |
+| registry | 1 | the registration of version 1 |
+
+The confusion matrices are the only derived files: they are counted from the stored Phase 1 predictions.
+
+### Registry
+
+The registered model `car-recognizer` is the whole hybrid system, because the calibration only holds for the weights it was fitted on. Aliases:
+
+* `champion`: what production loads (`models:/car-recognizer@champion`);
+* `challenger`: the newest registered version;
+* `previous`: the champion before the last promotion, the target of a rollback.
+
+A version carries the four metrics the policy reads. Each metric records its source as a tag:
+
+| metric | version 1 | source | policy |
+|---|---|---|---|
+| top-1 (adaptive) | 0.9404 | replay of the stored test predictions, calibration f34c1fb6 | ≥ 0.935 |
+| ECE | 0.0156 | `results/phase2/metrics.json` | ≤ 0.03 |
+| latency, ms | 12.0 | Phase 2 estimate from Phase 1 stage timings (not an end-to-end measurement) | ≤ 15 |
+| robustness top-1 | 0.858 | mean over the 95 degraded conditions of `results/phase5/robustness.csv` | ≥ 0.80 |
+| top-1 vs champion | | | drop ≤ 0.002 |
+
+Rules:
+
+* A missing metric fails its rule.
+* `register` refuses weights whose checksums differ from those the results were computed for, so retrained weights must be evaluated before they can be registered.
+* A promotion that fails the policy is refused, unless it is forced, and a forced promotion needs a written reason. The reason and the failed rules are stored as tags on the version.
+
+### Checks (10 December 2026)
+
+1. The import gives 47 runs. A second run imports nothing (0 new runs). Spot checks against the published values: YOLO top-1 0.9245, T 1.5959, latency 10.06 ms, box AP 0.8638; ViT 384 top-1 0.9141; D 0.9421; E 0.9404, ViT share 0.1022, τ −0.72359.
+2. `build_artifacts.py` replays the four strategies exactly. It writes the same `artifacts/` as before (version f34c1fb6, no change in Git) and logs one MLflow run.
+3. Version 1 was registered and promoted (four rules passed). A rollback with no previous version is refused.
+4. `load-test` loads `models:/car-recognizer@champion` the way a consumer would and predicts three test images. The label and confidence match the in-process `Predictor` on 3 / 3.
+5. 64 CPU tests pass (52 + 12).
+
+### Commands
+
+```
+python scripts/mlflow_import_history.py          # once (about 10 s); safe to repeat
+python scripts/build_artifacts.py                 # rebuild + log artifacts/
+python scripts/model_registry.py register         # new version (alias challenger)
+python scripts/model_registry.py promote 1
+python scripts/model_registry.py list
+python scripts/model_registry.py load-test
+mlflow server --backend-store-uri sqlite:///mlflow.db --port 5000   # UI at http://127.0.0.1:5000
+```
+
+### Limits
+
+* Each registered version holds a copy of both weight files (about 350 MB), as needed for a self-contained model.
+* The latency in the policy is the Phase 2 estimate. Step D replaces it with a measured end-to-end value of the service.
+* Rollback and the champion regression rule are tested on dummy models. On the real store there is a single version, because a second version of the same weights would only duplicate 350 MB.
+* The pyfunc model still needs the Hugging Face cache for the ViT architecture (see Step A); fixed in Step F.
+* The research training scripts do not log to MLflow while they run. Their results enter MLflow through the import. Live logging is added to them when they are next run (Phase 3), not by re-training now.

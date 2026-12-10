@@ -10,3 +10,8 @@ __pycache__/
 *.engine
 /outputs/
 /runs/
+
+# MLflow (local tracking database and artifacts)
+/mlflow.db
+/mlartifacts/
+/mlruns/
