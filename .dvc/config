@@ -1,0 +1,6 @@
+[core]
+    autostage = true
+    remote = local
+    analytics = false
+['remote "local"']
+    url = C:/dvc-remote/car-detection

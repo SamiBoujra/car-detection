@@ -1,7 +1,7 @@
 """Fine-tune a Vision Transformer (ViT) as a car-model CLASSIFIER on Stanford Cars (195 classes).
 
 HOW TO RUN: open this file in VS Code and click "Run Python File" (top right).
-All parameters are in the SETTINGS block below; edit them there.
+Training parameters are in params.yaml (section train_vit); machine settings (workers, run name, smoke test) in the settings block below.
 
 Difference with YOLO: a classifier outputs ONE label per image (no box). Stanford Cars has one car
 per image, so we can compare it with YOLO's top-1 accuracy (92.45 % on test).
@@ -27,32 +27,35 @@ import sys
 import time
 from pathlib import Path
 
-# Settings (edit here)
+from cardetector.params import load_params  # noqa: E402
+
+# Settings (edit here)  (experiment parameters: params.yaml, section train_vit)
+params = load_params("train_vit")
 ROOT = Path(__file__).resolve().parents[1]
 
 RUN_NAME = "vit_b16_384_improved"     # output folder name (first run, 224 px, is in vit_b16_cars)
-MODEL_ID = "google/vit-base-patch16-384"   # ViT-B/16 fine-tuned at 384 px: position embeddings already 24x24
+MODEL_ID = params["model_id"]   # ViT-B/16 fine-tuned at 384 px: position embeddings already 24x24
 # Other options (same code works): "google/vit-base-patch16-224", "facebook/dinov2-base" (86 M)
 
-IMG_SIZE = 384         # 24x24 = 576 patches (224 px gave 196): ~3x more detail on grilles and badges
-CROP = "full"          # "full" = whole image (fair vs YOLO, which must find the car itself)
+IMG_SIZE = params["img_size"]         # 24x24 = 576 patches (224 px gave 196): ~3x more detail on grilles and badges
+CROP = params["crop"]          # "full" = whole image (fair vs YOLO, which must find the car itself)
                        # "box"  = crop the ground-truth box (+10 % margin): an UPPER BOUND, since at
                        #          test time it uses the true box, which a real system does not have
-EPOCHS = 30            # was 20: stronger regularisation (below) makes learning slower
-BATCH = 16             # 384 px needs ~3x the memory of 224; 16 per step...
-ACCUM_STEPS = 2        # ...x 2 accumulated steps = effective batch 32, as in the first run
-LR = 1e-4              # learning rate of the LAST transformer block (AdamW)
-LAYER_DECAY = 0.75     # layer-wise LR decay: each block below gets 0.75x the LR of the one above
+EPOCHS = params["epochs"]            # was 20: stronger regularisation (below) makes learning slower
+BATCH = params["batch"]             # 384 px needs ~3x the memory of 224; 16 per step...
+ACCUM_STEPS = params["accum_steps"]        # ...x 2 accumulated steps = effective batch 32, as in the first run
+LR = params["lr"]              # learning rate of the LAST transformer block (AdamW)
+LAYER_DECAY = params["layer_decay"]     # layer-wise LR decay: each block below gets 0.75x the LR of the one above
                        # (block 1 gets ~0.03x): protects general pretrained features. 1.0 = off
-HEAD_LR_MULT = 10      # the new 195-class head learns 10x faster than the last block (it starts random)
-WEIGHT_DECAY = 0.05    # not applied to biases, LayerNorms, position embeddings and [CLS]
-WARMUP_EPOCHS = 2      # then cosine decay to 0
-LABEL_SMOOTHING = 0.1
-DROP_PATH = 0.1        # stochastic depth: randomly skip a block's branches, up to 10 % for the last block. 0 = off
-RANDAUGMENT = True     # 2 random image operations per training image (rotate, shear, contrast...)
-MIX_PROB = 0.5         # share of training batches mixed with MixUp or CutMix (half each). 0 = off
+HEAD_LR_MULT = params["head_lr_mult"]      # the new 195-class head learns 10x faster than the last block (it starts random)
+WEIGHT_DECAY = params["weight_decay"]    # not applied to biases, LayerNorms, position embeddings and [CLS]
+WARMUP_EPOCHS = params["warmup_epochs"]      # then cosine decay to 0
+LABEL_SMOOTHING = params["label_smoothing"]
+DROP_PATH = params["drop_path"]        # stochastic depth: randomly skip a block's branches, up to 10 % for the last block. 0 = off
+RANDAUGMENT = params["randaugment"]     # 2 random image operations per training image (rotate, shear, contrast...)
+MIX_PROB = params["mix_prob"]         # share of training batches mixed with MixUp or CutMix (half each). 0 = off
 WORKERS = 4            # set 0 if Windows data-loader errors
-SEED = 0
+SEED = params["seed"]
 MAX_STEPS = None       # e.g. 20 for a quick smoke test (steps per epoch); None = full epochs
 DATA = ROOT / "data" / "stanford_cars"
 OUT = ROOT / "outputs" / "vit" / RUN_NAME

@@ -39,7 +39,10 @@ from cardetector.evaluation import (bootstrap_ci, classification_metrics, confus
                                     mcnemar, per_class_scores, predictions, probabilistic_metrics, reliability,
                                     softmax, topk_hits, wilson, with_abstentions)
 
-# Settings
+from cardetector.params import load_params  # noqa: E402
+
+# Settings  (experiment parameters: params.yaml, section evaluate_models)
+params = load_params("evaluate_models")
 ROOT = Path(__file__).resolve().parents[1]
 PRED = ROOT / "outputs" / "predictions"
 MODELS = {   # display name -> (folder in outputs/predictions, kind)
@@ -48,9 +51,9 @@ MODELS = {   # display name -> (folder in outputs/predictions, kind)
     "ViT-B/16 224": ("vit_b16_cars", "vit"),
 }
 PAIRS = [("YOLO11s", "ViT-B/16 384"), ("ViT-B/16 384", "ViT-B/16 224")]
-N_BOOT = 2000
-SEED = 0
-BINS = 15
+N_BOOT = params["n_boot"]
+SEED = params["seed"]
+BINS = params["bins"]
 OUT = ROOT / "results" / "phase1"
 OUT_BIG = ROOT / "outputs" / "phase1"
 COLORS = {"YOLO11s": "#257de0", "ViT-B/16 384": "#00b894", "ViT-B/16 224": "#9c9c9c"}

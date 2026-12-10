@@ -26,13 +26,16 @@ from cardetector.degradations import DEGRADATIONS, apply, physical_quality, to_w
 from cardetector.evaluation import logit, probabilistic_metrics, softmax, wilson, with_abstentions
 from cardetector.fusion import auroc, loglinear_logits
 
-# Settings
+from cardetector.params import load_params  # noqa: E402
+
+# Settings  (experiment parameters: params.yaml, section evaluate_robustness)
+params = load_params("evaluate_robustness")
 ROOT = Path(__file__).resolve().parents[1]
 IN = ROOT / "outputs" / "phase5"
 PHASE2 = ROOT / "results" / "phase2" / "metrics.json"
 OUT = ROOT / "results" / "phase5"
 GALLERY_IMAGE = None     # index in the robustness subset for gallery.png; None = the highest-resolution image
-SEED = 0
+SEED = params["seed"]
 COL = {"A": "#257de0", "B": "#00b894", "D": "#8a5cd1", "E": "#e07b00"}
 LABEL = {"A": "A  YOLO11s", "B": "B  ViT-B/16", "D": "D  fusion", "E": "E  adaptive"}
 

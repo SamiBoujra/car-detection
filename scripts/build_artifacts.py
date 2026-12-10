@@ -80,6 +80,10 @@ def main() -> None:
             raise SystemExit(f"{s}: replay {got[s]} != published {ref[s]}; artifacts not written")
 
     cal = Calibration(**{**cal.__dict__, "verified_test_top1": {k: round(v, 6) for k, v in got.items()}})
+    if (OUT / "calibration.json").exists():   # unchanged content keeps its build date: rebuilding is byte-identical
+        old = Calibration.load(OUT / "calibration.json")
+        if {**old.provenance, "built": None} == {**cal.provenance, "built": None} and old.verified_test_top1 == cal.verified_test_top1                 and old.version == cal.version:
+            cal = Calibration(**{**cal.__dict__, "provenance": {**cal.provenance, "built": old.provenance["built"]}})
     cal.save(OUT / "calibration.json")
     ClassMap.from_coco(ANNOTATIONS).save(OUT / "class_map.json")
     print(f"written: artifacts/calibration.json (version {cal.version}), artifacts/class_map.json")

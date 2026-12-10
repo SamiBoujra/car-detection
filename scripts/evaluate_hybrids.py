@@ -26,7 +26,10 @@ from cardetector.evaluation import (bootstrap_ci, classification_metrics, fit_te
                                     probabilistic_metrics, softmax, with_abstentions)
 from cardetector.fusion import (auroc, entropy, fit_linear, fit_loglinear, linear_pool, loglinear_logits, select)
 
-# Settings
+from cardetector.params import load_params  # noqa: E402
+
+# Settings  (experiment parameters: params.yaml, section evaluate_hybrids)
+params = load_params("evaluate_hybrids")
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data" / "stanford_cars"
 PRED = ROOT / "outputs" / "predictions"
@@ -34,9 +37,9 @@ ROI = ROOT / "outputs" / "phase2" / "roi"
 LATENCY = ROOT / "results" / "phase1" / "latency.json"
 OUT = ROOT / "results" / "phase2"
 VARIANTS = ["tight", "m10", "m20", "letterbox_m10", "mask_m10"]
-E_TOLERANCE = 0.0025      # E: smallest ViT share whose val accuracy is within 0.25 pt of always fusing
-N_BOOT = 2000
-SEED = 0
+E_TOLERANCE = params["e_tolerance"]      # E: smallest ViT share whose val accuracy is within 0.25 pt of always fusing
+N_BOOT = params["n_boot"]
+SEED = params["seed"]
 LIMIT = None      # e.g. 64 with outputs/phase2/roi_check (quick check of the code only)
 TWINS = [{"Chevrolet Express Cargo Van 2007", "Chevrolet Express Van 2007", "GMC Savana Van 2012"},
          {"Dodge Sprinter Cargo Van 2009", "Mercedes-Benz Sprinter Van 2012"},

@@ -1,0 +1,306 @@
+# DVC pipeline: from the raw dataset (data/stanford_cars/parquet, tracked by parquet.dvc) to the reported results.
+#
+#   dvc status          which stages are out of date (code, data or params.yaml changed)
+#   dvc repro           re-run what is out of date, in order; frozen stages are never re-run
+#   dvc dag             the graph
+#   dvc metrics show    the headline metrics
+#   dvc push / pull     upload / download data, weights and predictions (remote: .dvc/config)
+#
+# Frozen stages (GPU: training, inference, latency, robustness and explanation runs) are recorded with
+# their outputs but never re-run by `dvc repro`; re-run one on purpose with `dvc repro -f -s <stage>`
+# after `dvc unfreeze <stage>`. Training in particular is never repeated by accident.
+#
+# Outputs under results/ and artifacts/ are committed to Git (cache: false): DVC only records their hash.
+# Data, weights, predictions and per-image intermediate files are stored by DVC (cache + remote).
+
+stages:
+  prepare:                    # parquet -> JPEG files + COCO annotations (the original bytes, no re-encoding)
+    cmd: python scripts/prepare_dataset.py
+    deps:
+      - scripts/prepare_dataset.py
+      - src/cardetector/cars_meta.py
+      - data/stanford_cars/parquet
+    outs:
+      - data/stanford_cars/images:          # re-created from the parquet files in a few minutes
+          cache: false
+      - data/stanford_cars/annotations:
+          cache: false
+
+  splits:                     # stratified validation split + YOLO layout (images are hard links)
+    cmd: python scripts/make_splits.py
+    deps:
+      - scripts/make_splits.py
+      - data/stanford_cars/annotations
+      - data/stanford_cars/images
+    params:
+      - splits
+    outs:
+      - data/stanford_cars/yolo/splits.json:
+          cache: false
+      - data/stanford_cars/yolo/data.yaml:
+          cache: false
+      - data/stanford_cars/yolo/images:
+          cache: false
+      - data/stanford_cars/yolo/labels/train:
+          cache: false
+      - data/stanford_cars/yolo/labels/val:
+          cache: false
+      - data/stanford_cars/yolo/labels/test:
+          cache: false
+
+  audit:                      # dataset audit and near-duplicate pairs (used to report "clean" test metrics)
+    cmd: python scripts/audit_dataset.py
+    deps:
+      - scripts/audit_dataset.py
+      - data/stanford_cars/annotations
+      - data/stanford_cars/images
+      - data/stanford_cars/yolo/splits.json
+    params:
+      - audit
+    outs:
+      - results/audit/near_duplicates.csv:
+          cache: false
+      - results/audit/dataset_audit.json:
+          cache: false
+
+  train_yolo:
+    frozen: true
+    cmd: python scripts/train_yolo.py
+    deps:
+      - scripts/train_yolo.py
+      - data/stanford_cars/yolo/images
+      - data/stanford_cars/yolo/labels/train
+      - data/stanford_cars/yolo/labels/val
+    params:
+      - train_yolo
+    outs:
+      - outputs/train/yolo11s_cars
+
+  train_vit:
+    frozen: true
+    cmd: python scripts/train_vit.py
+    deps:
+      - scripts/train_vit.py
+      - data/stanford_cars/images
+      - data/stanford_cars/annotations
+      - data/stanford_cars/yolo/splits.json
+    params:
+      - train_vit
+    outs:
+      - outputs/vit/vit_b16_384_improved
+
+  export_predictions:         # test / val / train predictions of the three models, stored once
+    frozen: true
+    cmd: python scripts/export_predictions.py
+    deps:
+      - scripts/export_predictions.py
+      - src/cardetector/models.py
+      - outputs/train/yolo11s_cars/weights/best.pt
+      - outputs/vit/vit_b16_384_improved
+      - outputs/vit/vit_b16_cars
+      - data/stanford_cars/images
+      - data/stanford_cars/annotations
+      - data/stanford_cars/yolo/splits.json
+    outs:
+      - outputs/predictions
+
+  evaluate_models:            # Phase 1
+    cmd: python scripts/evaluate_models.py
+    deps:
+      - scripts/evaluate_models.py
+      - src/cardetector/evaluation.py
+      - src/cardetector/duplicates.py
+      - outputs/predictions
+      - data/stanford_cars/annotations/test.json
+      - results/audit/near_duplicates.csv
+    params:
+      - evaluate_models
+    outs:
+      - outputs/phase1
+      - results/phase1/metrics.md:
+          cache: false
+      - results/phase1/per_class.csv:
+          cache: false
+      - results/phase1/reliability.png:
+          cache: false
+      - results/phase1/confusion_brand.png:
+          cache: false
+    metrics:
+      - results/phase1/metrics.json:
+          cache: false
+
+  benchmark_latency:          # timings depend on the machine: frozen
+    frozen: true
+    cmd: python scripts/benchmark_latency.py
+    deps:
+      - scripts/benchmark_latency.py
+      - src/cardetector/models.py
+      - outputs/train/yolo11s_cars/weights/best.pt
+      - outputs/vit/vit_b16_384_improved
+    params:
+      - benchmark_latency
+    outs:
+      - results/phase1/latency.json:
+          cache: false
+      - results/phase1/latency.md:
+          cache: false
+
+  roi_classification:         # Phase 2: ViT on YOLO / ground-truth boxes
+    frozen: true
+    cmd: python scripts/run_roi_classification.py
+    deps:
+      - scripts/run_roi_classification.py
+      - src/cardetector/roi.py
+      - src/cardetector/models.py
+      - outputs/predictions
+      - outputs/vit/vit_b16_384_improved
+    outs:
+      - outputs/phase2/roi
+
+  evaluate_hybrids:           # Phase 2: fusion, adaptive routing
+    cmd: python scripts/evaluate_hybrids.py
+    deps:
+      - scripts/evaluate_hybrids.py
+      - src/cardetector/evaluation.py
+      - src/cardetector/fusion.py
+      - src/cardetector/duplicates.py
+      - outputs/predictions
+      - outputs/phase2/roi
+      - results/phase1/latency.json
+      - results/audit/near_duplicates.csv
+    params:
+      - evaluate_hybrids
+    outs:
+      - results/phase2/metrics.md:
+          cache: false
+      - results/phase2/roi_variants.png:
+          cache: false
+      - results/phase2/accuracy_vs_latency.png:
+          cache: false
+      - results/phase2/adaptive.png:
+          cache: false
+      - results/phase2/failures.png:
+          cache: false
+    metrics:
+      - results/phase2/metrics.json:
+          cache: false
+
+  build_artifacts:            # serving calibration + class map; fails unless the replay matches Phase 1 / 2
+    cmd: python scripts/build_artifacts.py
+    deps:
+      - scripts/build_artifacts.py
+      - src/cardetector/serving
+      - outputs/predictions
+      - results/phase1/metrics.json
+      - results/phase2/metrics.json
+      - outputs/train/yolo11s_cars/weights/best.pt
+      - outputs/vit/vit_b16_384_improved/best.pt
+    outs:
+      - artifacts/calibration.json:
+          cache: false
+      - artifacts/class_map.json:
+          cache: false
+
+  run_robustness:             # Phase 5: inference under 21 degradations
+    frozen: true
+    cmd: python scripts/run_robustness.py
+    deps:
+      - scripts/run_robustness.py
+      - src/cardetector/degradations.py
+      - src/cardetector/models.py
+      - outputs/train/yolo11s_cars/weights/best.pt
+      - outputs/vit/vit_b16_384_improved
+      - outputs/predictions
+    params:
+      - run_robustness
+    outs:
+      - outputs/phase5
+
+  evaluate_robustness:
+    cmd: python scripts/evaluate_robustness.py
+    deps:
+      - scripts/evaluate_robustness.py
+      - src/cardetector/degradations.py
+      - src/cardetector/evaluation.py
+      - src/cardetector/fusion.py
+      - outputs/phase5
+      - results/phase2/metrics.json
+    params:
+      - evaluate_robustness
+    outs:
+      - results/phase5/robustness.csv:
+          cache: false
+      - results/phase5/metrics.md:
+          cache: false
+      - results/phase5/heatmap.png:
+          cache: false
+      - results/phase5/severity_curves.png:
+          cache: false
+      - results/phase5/physics.png:
+          cache: false
+      - results/phase5/calibration.png:
+          cache: false
+      - results/phase5/gallery.png:
+          cache: false
+      - results/phase5/failures.png:
+          cache: false
+
+  run_explain:                # Phase 6: saliency maps and embeddings
+    frozen: true
+    cmd: python scripts/run_explain.py
+    deps:
+      - scripts/run_explain.py
+      - src/cardetector/explain.py
+      - src/cardetector/degradations.py
+      - src/cardetector/models.py
+      - outputs/train/yolo11s_cars/weights/best.pt
+      - outputs/vit/vit_b16_384_improved
+      - outputs/predictions
+      - results/phase2/metrics.json
+    params:
+      - run_explain
+    outs:
+      - outputs/phase6
+
+  evaluate_explain:
+    cmd: python scripts/evaluate_explain.py
+    deps:
+      - scripts/evaluate_explain.py
+      - src/cardetector/explain.py
+      - src/cardetector/evaluation.py
+      - outputs/phase6
+      - outputs/predictions
+    params:
+      - evaluate_explain
+    outs:
+      - results/phase6/gallery.png:
+          cache: false
+      - results/phase6/deletion.png:
+          cache: false
+      - results/phase6/stability.png:
+          cache: false
+      - results/phase6/pca.png:
+          cache: false
+      - results/phase6/retrieval.png:
+          cache: false
+      - results/phase6/metrics.md:
+          cache: false
+    metrics:
+      - results/phase6/metrics.json:
+          cache: false
+
+  report_figures:             # README figures
+    cmd: python scripts/make_report_figures.py
+    deps:
+      - scripts/make_report_figures.py
+      - outputs/predictions
+      - results/phase1/metrics.json
+      - results/phase2/metrics.json
+      - results/phase2/metrics.md
+    outs:
+      - results/figures/model_comparison.png:
+          cache: false
+      - results/figures/agreement.png:
+          cache: false
+      - results/figures/risk_coverage.png:
+          cache: false

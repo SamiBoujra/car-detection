@@ -14,7 +14,10 @@ from pathlib import Path
 
 import numpy as np
 
-# Settings
+from cardetector.params import load_params  # noqa: E402
+
+# Settings  (experiment parameters: params.yaml, section run_explain)
+params = load_params("run_explain")
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data" / "stanford_cars"
 PRED = ROOT / "outputs" / "predictions"
@@ -22,11 +25,11 @@ YOLO_WEIGHTS = ROOT / "outputs" / "train" / "yolo11s_cars" / "weights" / "best.p
 VIT_RUN = ROOT / "outputs" / "vit" / "vit_b16_384_improved"
 PHASE2 = ROOT / "results" / "phase2" / "metrics.json"
 OUT = ROOT / "outputs" / "phase6"
-N_ERRORS = 75                 # per model
-RANDOM_ORDERS = 3             # random deletion orders (baseline)
-STABILITY = {"gaussian_psf": 2, "low_light": 60, "jpeg": 8}     # Phase 5 degradations and parameter values
-MAP_SIZE = 64                 # stored map resolution (maps are also pooled to the 8 x 8 grid)
-SEED = 1
+N_ERRORS = params["n_errors"]                 # per model
+RANDOM_ORDERS = params["random_orders"]             # random deletion orders (baseline)
+STABILITY = params["stability"]     # Phase 5 degradations and parameter values
+MAP_SIZE = params["map_size"]                 # stored map resolution (maps are also pooled to the 8 x 8 grid)
+SEED = params["seed"]
 LIMIT = None                  # e.g. 6 for a quick check (writes to outputs/phase6_check/)
 METHODS = ["yolo_gradcam", "yolo_hirescam", "yolo_occlusion", "vit_rollout", "vit_gradattn", "vit_occlusion"]
 

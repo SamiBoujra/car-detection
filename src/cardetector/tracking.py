@@ -57,6 +57,15 @@ def dataset_version(root: Path = ROOT) -> str:
     return h.hexdigest()[:12]
 
 
+def dvc_dataset_version(root: Path = ROOT) -> str:
+    """DVC hash of the raw dataset (dataset.dvc); 'unavailable' without DVC tracking."""
+    import yaml
+    try:
+        return yaml.safe_load((root / "dataset.dvc").read_text(encoding="utf-8"))["outs"][0]["md5"].removesuffix(".dir")
+    except (OSError, KeyError, IndexError, TypeError):
+        return "unavailable"
+
+
 def git_dirty() -> bool:
     try:
         out = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], capture_output=True,
@@ -69,7 +78,7 @@ def git_dirty() -> bool:
 def base_tags(source: str, source_files: list[str] | None = None) -> dict[str, str]:
     assert source in ("executed", "imported")
     tags = {"source": source, "git_commit": git_commit() or "unknown", "git_dirty": str(git_dirty()).lower(),
-            "dataset_version": dataset_version(), "logged_at": datetime.now().isoformat(timespec="seconds")}
+            "dataset_version": dataset_version(), "dvc_dataset": dvc_dataset_version(), "logged_at": datetime.now().isoformat(timespec="seconds")}
     if source_files:
         tags["source_files"] = ", ".join(source_files)
         commits = {git_commit(ROOT / f) for f in source_files}

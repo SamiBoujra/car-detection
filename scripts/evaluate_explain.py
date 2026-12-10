@@ -21,18 +21,21 @@ from cardetector.duplicates import duplicated_test_files
 from cardetector.evaluation import bootstrap_ci, wilson
 from cardetector.explain import box_share, spearman, top_iou
 
-# Settings
+from cardetector.params import load_params  # noqa: E402
+
+# Settings  (experiment parameters: params.yaml, section evaluate_explain)
+params = load_params("evaluate_explain")
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = False                 # True: read outputs/phase6_check (run_explain.py with LIMIT), write results/phase6_check
 IN = ROOT / "outputs" / ("phase6_check" if CHECK else "phase6")
 OUT = ROOT / "results" / ("phase6_check" if CHECK else "phase6")
 DATA = ROOT / "data" / "stanford_cars"
 PRED = ROOT / "outputs" / "predictions"
-K = 10                        # neighbours for retrieval
-N_BOOT = 2000
+K = params["k"]                        # neighbours for retrieval
+N_BOOT = params["n_boot"]
 GALLERY = {"random": 2, "yolo_error": 2, "vit_error": 2}       # images per set in gallery.png
 N_QUERIES = 3                 # retrieval.png
-SEED = 0
+SEED = params["seed"]
 
 MODELS = {"yolo": ["yolo_gradcam", "yolo_hirescam", "yolo_occlusion"], "vit": ["vit_rollout", "vit_gradattn", "vit_occlusion"]}
 METHODS = MODELS["yolo"] + MODELS["vit"]

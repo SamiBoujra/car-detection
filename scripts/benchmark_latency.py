@@ -37,16 +37,19 @@ from pathlib import Path
 
 import numpy as np
 
-# Settings
+from cardetector.params import load_params  # noqa: E402
+
+# Settings  (experiment parameters: params.yaml, section benchmark_latency)
+params = load_params("benchmark_latency")
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data" / "stanford_cars"
 YOLO_WEIGHTS = ROOT / "outputs" / "train" / "yolo11s_cars" / "weights" / "best.pt"
 VIT_RUN = ROOT / "outputs" / "vit" / "vit_b16_384_improved"
-N_IMAGES = 300
-WARMUP = 50
-BATCH_SIZES = [1, 8, 32]
-THROUGHPUT_ITERS = 30
-SEED = 0
+N_IMAGES = params["n_images"]
+WARMUP = params["warmup"]
+BATCH_SIZES = params["batch_sizes"]
+THROUGHPUT_ITERS = params["throughput_iters"]
+SEED = params["seed"]
 OUT = ROOT / "results" / "phase1"
 
 

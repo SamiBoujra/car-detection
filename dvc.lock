@@ -1,0 +1,749 @@
+schema: '2.0'
+stages:
+  prepare:
+    cmd: python scripts/prepare_dataset.py
+    deps:
+    - path: data/stanford_cars/parquet
+      hash: md5
+      md5: 6a66676a21882f06d4b307f654564bf2.dir
+      size: 1973888357
+      nfiles: 4
+    - path: scripts/prepare_dataset.py
+      hash: md5
+      md5: 883c93cfb85f45bdaddbc3d20062fee0
+      size: 3466
+    - path: src/cardetector/cars_meta.py
+      hash: md5
+      md5: 1a5ae1dc890c99bd9081355972e8a9b4
+      size: 3795
+    outs:
+    - path: data/stanford_cars/annotations
+      hash: md5
+      md5: 2d86c0a1b18bc1a2dcfaca80cdc05b17.dir
+      size: 3199342
+      nfiles: 2
+    - path: data/stanford_cars/images
+      hash: md5
+      md5: 53f802a732527872a34e7a2e8d20ddbb.dir
+      size: 1986732787
+      nfiles: 16103
+  splits:
+    cmd: python scripts/make_splits.py
+    deps:
+    - path: data/stanford_cars/annotations
+      hash: md5
+      md5: 2d86c0a1b18bc1a2dcfaca80cdc05b17.dir
+      size: 3199342
+      nfiles: 2
+    - path: data/stanford_cars/images
+      hash: md5
+      md5: 53f802a732527872a34e7a2e8d20ddbb.dir
+      size: 1986732787
+      nfiles: 16103
+    - path: scripts/make_splits.py
+      hash: md5
+      md5: ddcf9bedf0da775dd8a097bfdc212674
+      size: 4851
+    params:
+      params.yaml:
+        splits:
+          val_frac: 0.15
+          seed: 0
+    outs:
+    - path: data/stanford_cars/yolo/data.yaml
+      hash: md5
+      md5: 9974ef96c54081a9f4c0d21f7dffcb51
+      size: 7001
+    - path: data/stanford_cars/yolo/images
+      hash: md5
+      md5: 79d4f6c4f2d473ade3523d95d5795cd2.dir
+      size: 1986732787
+      nfiles: 16103
+    - path: data/stanford_cars/yolo/labels/test
+      hash: md5
+      md5: 42e5f32043e1cf117bb6bbee8d8ff85c.dir
+      size: 323535
+      nfiles: 8000
+    - path: data/stanford_cars/yolo/labels/train
+      hash: md5
+      md5: 922e5141fa38f110a4ef21f73a2bee7d.dir
+      size: 278566
+      nfiles: 6888
+    - path: data/stanford_cars/yolo/labels/val
+      hash: md5
+      md5: 24516f49515afb107829f33a0069b317.dir
+      size: 49137
+      nfiles: 1215
+    - path: data/stanford_cars/yolo/splits.json
+      hash: md5
+      md5: 4ea84cb0ba5f175c3102b3205025ce9b
+      size: 105388
+  audit:
+    cmd: python scripts/audit_dataset.py
+    deps:
+    - path: data/stanford_cars/annotations
+      hash: md5
+      md5: 2d86c0a1b18bc1a2dcfaca80cdc05b17.dir
+      size: 3199342
+      nfiles: 2
+    - path: data/stanford_cars/images
+      hash: md5
+      md5: 53f802a732527872a34e7a2e8d20ddbb.dir
+      size: 1986732787
+      nfiles: 16103
+    - path: data/stanford_cars/yolo/splits.json
+      hash: md5
+      md5: 4ea84cb0ba5f175c3102b3205025ce9b
+      size: 105388
+    - path: scripts/audit_dataset.py
+      hash: md5
+      md5: 08970fb9f01bac83913722c8c5d10893
+      size: 9680
+    params:
+      params.yaml:
+        audit:
+          dhash_max: 4
+          box_tol: 1.0
+    outs:
+    - path: results/audit/dataset_audit.json
+      hash: md5
+      md5: ea0a71c29f031e04b3ce710044197658
+      size: 2432
+    - path: results/audit/near_duplicates.csv
+      hash: md5
+      md5: 488c683a0acce43276913cd00271d9e6
+      size: 6353
+  train_yolo:
+    cmd: python scripts/train_yolo.py
+    deps:
+    - path: data/stanford_cars/yolo/images
+      hash: md5
+      md5: 79d4f6c4f2d473ade3523d95d5795cd2.dir
+      size: 1986732787
+      nfiles: 16103
+    - path: data/stanford_cars/yolo/labels/train
+      hash: md5
+      md5: 922e5141fa38f110a4ef21f73a2bee7d.dir
+      size: 278566
+      nfiles: 6888
+    - path: data/stanford_cars/yolo/labels/val
+      hash: md5
+      md5: 24516f49515afb107829f33a0069b317.dir
+      size: 49137
+      nfiles: 1215
+    - path: scripts/train_yolo.py
+      hash: md5
+      md5: 4c81956a59d2d710fe7475fcd0a1c2ca
+      size: 3597
+    params:
+      params.yaml:
+        train_yolo:
+          model: yolo11s.pt
+          train_args:
+            epochs: 80
+            patience: 20
+            imgsz: 640
+            batch: 16
+            seed: 0
+            deterministic: true
+            amp: true
+            optimizer: SGD
+            lr0: 0.01
+            momentum: 0.937
+            fliplr: 0.5
+            flipud: 0.0
+            plots: true
+    outs:
+    - path: outputs/train/yolo11s_cars
+      hash: md5
+      md5: 9ceac794c075021e1a49935c6785da39.dir
+      size: 47604189
+      nfiles: 25
+  train_vit:
+    cmd: python scripts/train_vit.py
+    deps:
+    - path: data/stanford_cars/annotations
+      hash: md5
+      md5: 2d86c0a1b18bc1a2dcfaca80cdc05b17.dir
+      size: 3199342
+      nfiles: 2
+    - path: data/stanford_cars/images
+      hash: md5
+      md5: 53f802a732527872a34e7a2e8d20ddbb.dir
+      size: 1986732787
+      nfiles: 16103
+    - path: data/stanford_cars/yolo/splits.json
+      hash: md5
+      md5: 4ea84cb0ba5f175c3102b3205025ce9b
+      size: 105388
+    - path: scripts/train_vit.py
+      hash: md5
+      md5: ee18256dd03aec2935a21672d4f6a652
+      size: 17877
+    params:
+      params.yaml:
+        train_vit:
+          model_id: google/vit-base-patch16-384
+          img_size: 384
+          crop: full
+          epochs: 30
+          batch: 16
+          accum_steps: 2
+          lr: 0.0001
+          layer_decay: 0.75
+          head_lr_mult: 10
+          weight_decay: 0.05
+          warmup_epochs: 2
+          label_smoothing: 0.1
+          drop_path: 0.1
+          randaugment: true
+          mix_prob: 0.5
+          seed: 0
+    outs:
+    - path: outputs/vit/vit_b16_384_improved
+      hash: md5
+      md5: 301c308b71e1d66562f5a1dc07051569.dir
+      size: 346823096
+      nfiles: 4
+  export_predictions:
+    cmd: python scripts/export_predictions.py
+    deps:
+    - path: data/stanford_cars/annotations
+      hash: md5
+      md5: 2d86c0a1b18bc1a2dcfaca80cdc05b17.dir
+      size: 3199342
+      nfiles: 2
+    - path: data/stanford_cars/images
+      hash: md5
+      md5: 53f802a732527872a34e7a2e8d20ddbb.dir
+      size: 1986732787
+      nfiles: 16103
+    - path: data/stanford_cars/yolo/splits.json
+      hash: md5
+      md5: 4ea84cb0ba5f175c3102b3205025ce9b
+      size: 105388
+    - path: outputs/train/yolo11s_cars/weights/best.pt
+      hash: md5
+      md5: 9ea6873aa9a07a0cd2e664f58e81d82c
+      size: 19338906
+    - path: outputs/vit/vit_b16_384_improved
+      hash: md5
+      md5: 301c308b71e1d66562f5a1dc07051569.dir
+      size: 346823096
+      nfiles: 4
+    - path: outputs/vit/vit_b16_cars
+      hash: md5
+      md5: 098f633950d114895a442280b2bb15f0.dir
+      size: 345647552
+      nfiles: 4
+    - path: scripts/export_predictions.py
+      hash: md5
+      md5: 4b348e5d0603e02fc19c8b106c788375
+      size: 7125
+    - path: src/cardetector/models.py
+      hash: md5
+      md5: d974786607ece3022c535f3469d12a2c
+      size: 4988
+    outs:
+    - path: outputs/predictions
+      hash: md5
+      md5: 354189ef4b8410f733eda2e543e056ce.dir
+      size: 65733124
+      nfiles: 11
+  evaluate_models:
+    cmd: python scripts/evaluate_models.py
+    deps:
+    - path: data/stanford_cars/annotations/test.json
+      hash: md5
+      md5: 6c746a9b04ee36d2f8b8b048d9f034a3
+      size: 1589720
+    - path: outputs/predictions
+      hash: md5
+      md5: 354189ef4b8410f733eda2e543e056ce.dir
+      size: 65733124
+      nfiles: 11
+    - path: results/audit/near_duplicates.csv
+      hash: md5
+      md5: 488c683a0acce43276913cd00271d9e6
+      size: 6353
+    - path: scripts/evaluate_models.py
+      hash: md5
+      md5: 27d0dd10da4d9e687782e22200dacccc
+      size: 16559
+    - path: src/cardetector/duplicates.py
+      hash: md5
+      md5: 082a007f57fb75739d99aa792f9a309d
+      size: 1877
+    - path: src/cardetector/evaluation.py
+      hash: md5
+      md5: f7cfa9f3a770c226cebe3c6d818f9629
+      size: 8813
+    params:
+      params.yaml:
+        evaluate_models:
+          n_boot: 2000
+          seed: 0
+          bins: 15
+    outs:
+    - path: outputs/phase1
+      hash: md5
+      md5: dd346a827c145f1c97af426839045066.dir
+      size: 5042700
+      nfiles: 4
+    - path: results/phase1/confusion_brand.png
+      hash: md5
+      md5: ce1d1daccb80d614161bb68a98fce877
+      size: 161555
+    - path: results/phase1/metrics.json
+      hash: md5
+      md5: d81e7283be5bea4255f344a34e584c43
+      size: 23593
+    - path: results/phase1/metrics.md
+      hash: md5
+      md5: 47a799e0a915feddd8bc227e6664b9af
+      size: 3309
+    - path: results/phase1/per_class.csv
+      hash: md5
+      md5: 71d3a69909c1b7daca453d7eafb826a0
+      size: 18665
+    - path: results/phase1/reliability.png
+      hash: md5
+      md5: 8651772f1227512ff16dc896e0feb603
+      size: 117411
+  benchmark_latency:
+    cmd: python scripts/benchmark_latency.py
+    deps:
+    - path: outputs/train/yolo11s_cars/weights/best.pt
+      hash: md5
+      md5: 9ea6873aa9a07a0cd2e664f58e81d82c
+      size: 19338906
+    - path: outputs/vit/vit_b16_384_improved
+      hash: md5
+      md5: 301c308b71e1d66562f5a1dc07051569.dir
+      size: 346823096
+      nfiles: 4
+    - path: scripts/benchmark_latency.py
+      hash: md5
+      md5: 21502a12c14fb228d3acaa6665f0d4bd
+      size: 10297
+    - path: src/cardetector/models.py
+      hash: md5
+      md5: d974786607ece3022c535f3469d12a2c
+      size: 4988
+    params:
+      params.yaml:
+        benchmark_latency:
+          n_images: 300
+          warmup: 50
+          batch_sizes:
+          - 1
+          - 8
+          - 32
+          throughput_iters: 30
+          seed: 0
+    outs:
+    - path: results/phase1/latency.json
+      hash: md5
+      md5: 1808b8bb9274edba453d81c7ec3a7a9f
+      size: 14979
+    - path: results/phase1/latency.md
+      hash: md5
+      md5: cf11b4a27d4ab33a6254f2d262a275ce
+      size: 1616
+  roi_classification:
+    cmd: python scripts/run_roi_classification.py
+    deps:
+    - path: outputs/predictions
+      hash: md5
+      md5: 354189ef4b8410f733eda2e543e056ce.dir
+      size: 65733124
+      nfiles: 11
+    - path: outputs/vit/vit_b16_384_improved
+      hash: md5
+      md5: 301c308b71e1d66562f5a1dc07051569.dir
+      size: 346823096
+      nfiles: 4
+    - path: scripts/run_roi_classification.py
+      hash: md5
+      md5: 3970da512365282689d679f5c87435d6
+      size: 5161
+    - path: src/cardetector/models.py
+      hash: md5
+      md5: d974786607ece3022c535f3469d12a2c
+      size: 4988
+    - path: src/cardetector/roi.py
+      hash: md5
+      md5: 062dcdb280cd474155bfa66528d60ab7
+      size: 2141
+    outs:
+    - path: outputs/phase2/roi
+      hash: md5
+      md5: f4eee598af910bdc23bd4499235b50bd.dir
+      size: 37262535
+      nfiles: 22
+  evaluate_hybrids:
+    cmd: python scripts/evaluate_hybrids.py
+    deps:
+    - path: outputs/phase2/roi
+      hash: md5
+      md5: f4eee598af910bdc23bd4499235b50bd.dir
+      size: 37262535
+      nfiles: 22
+    - path: outputs/predictions
+      hash: md5
+      md5: 354189ef4b8410f733eda2e543e056ce.dir
+      size: 65733124
+      nfiles: 11
+    - path: results/audit/near_duplicates.csv
+      hash: md5
+      md5: 488c683a0acce43276913cd00271d9e6
+      size: 6353
+    - path: results/phase1/latency.json
+      hash: md5
+      md5: 1808b8bb9274edba453d81c7ec3a7a9f
+      size: 14979
+    - path: scripts/evaluate_hybrids.py
+      hash: md5
+      md5: ad85d42c3a4323f6cba9088a51535301
+      size: 21463
+    - path: src/cardetector/duplicates.py
+      hash: md5
+      md5: 082a007f57fb75739d99aa792f9a309d
+      size: 1877
+    - path: src/cardetector/evaluation.py
+      hash: md5
+      md5: f7cfa9f3a770c226cebe3c6d818f9629
+      size: 8813
+    - path: src/cardetector/fusion.py
+      hash: md5
+      md5: b3808e7bd4ff7bba29a2736b5e453318
+      size: 2362
+    params:
+      params.yaml:
+        evaluate_hybrids:
+          e_tolerance: 0.0025
+          n_boot: 2000
+          seed: 0
+    outs:
+    - path: results/phase2/accuracy_vs_latency.png
+      hash: md5
+      md5: abdce700362ab9c8607ccdbcfc0ccfdb
+      size: 42614
+    - path: results/phase2/adaptive.png
+      hash: md5
+      md5: f9ed9bbb67c491ceeb8c3d7e42da5d4a
+      size: 67034
+    - path: results/phase2/failures.png
+      hash: md5
+      md5: 893ae9c7139460283e7356b525e0346a
+      size: 707750
+    - path: results/phase2/metrics.json
+      hash: md5
+      md5: 57245134ba65f4bbd024c9b087c3a82e
+      size: 30616
+    - path: results/phase2/metrics.md
+      hash: md5
+      md5: f16517cc7f56d17cd5d7c1b4db31d9d6
+      size: 4253
+    - path: results/phase2/roi_variants.png
+      hash: md5
+      md5: 32acc9e288433ab002bbc0edc302032f
+      size: 47647
+  build_artifacts:
+    cmd: python scripts/build_artifacts.py
+    deps:
+    - path: outputs/predictions
+      hash: md5
+      md5: 354189ef4b8410f733eda2e543e056ce.dir
+      size: 65733124
+      nfiles: 11
+    - path: outputs/train/yolo11s_cars/weights/best.pt
+      hash: md5
+      md5: 9ea6873aa9a07a0cd2e664f58e81d82c
+      size: 19338906
+    - path: outputs/vit/vit_b16_384_improved/best.pt
+      hash: md5
+      md5: 5e193f203fb706119301fd0e523f741d
+      size: 345021509
+    - path: results/phase1/metrics.json
+      hash: md5
+      md5: d81e7283be5bea4255f344a34e584c43
+      size: 23593
+    - path: results/phase2/metrics.json
+      hash: md5
+      md5: 57245134ba65f4bbd024c9b087c3a82e
+      size: 30616
+    - path: scripts/build_artifacts.py
+      hash: md5
+      md5: 42719812cb460a9c0278483e646791ab
+      size: 6393
+    - path: src/cardetector/serving
+      hash: md5
+      md5: fa720d8c5c595d49cda1ded6684dc3cf.dir
+      size: 45275
+      nfiles: 8
+    outs:
+    - path: artifacts/calibration.json
+      hash: md5
+      md5: bb21ea7d7819fb66b359204f224b5a31
+      size: 777
+    - path: artifacts/class_map.json
+      hash: md5
+      md5: 3859ac9dc15705d9ba62d12d127733dd
+      size: 44122
+  run_robustness:
+    cmd: python scripts/run_robustness.py
+    deps:
+    - path: outputs/predictions
+      hash: md5
+      md5: 354189ef4b8410f733eda2e543e056ce.dir
+      size: 65733124
+      nfiles: 11
+    - path: outputs/train/yolo11s_cars/weights/best.pt
+      hash: md5
+      md5: 9ea6873aa9a07a0cd2e664f58e81d82c
+      size: 19338906
+    - path: outputs/vit/vit_b16_384_improved
+      hash: md5
+      md5: 301c308b71e1d66562f5a1dc07051569.dir
+      size: 346823096
+      nfiles: 4
+    - path: scripts/run_robustness.py
+      hash: md5
+      md5: 699b07ae0e3252b6206939304a1f5e0c
+      size: 6230
+    - path: src/cardetector/degradations.py
+      hash: md5
+      md5: ce317ab8b854477889ed367f225054ba
+      size: 11455
+    - path: src/cardetector/models.py
+      hash: md5
+      md5: d974786607ece3022c535f3469d12a2c
+      size: 4988
+    params:
+      params.yaml:
+        run_robustness:
+          n_per_class: 10
+          seed: 0
+    outs:
+    - path: outputs/phase5
+      hash: md5
+      md5: 46b0aa1041c2c40fee498b723084eaf2.dir
+      size: 90153733
+      nfiles: 96
+  evaluate_robustness:
+    cmd: python scripts/evaluate_robustness.py
+    deps:
+    - path: outputs/phase5
+      hash: md5
+      md5: 46b0aa1041c2c40fee498b723084eaf2.dir
+      size: 90153733
+      nfiles: 96
+    - path: results/phase2/metrics.json
+      hash: md5
+      md5: 57245134ba65f4bbd024c9b087c3a82e
+      size: 30616
+    - path: scripts/evaluate_robustness.py
+      hash: md5
+      md5: b57478d6f759e63de5bbc617cb835e6c
+      size: 15608
+    - path: src/cardetector/degradations.py
+      hash: md5
+      md5: ce317ab8b854477889ed367f225054ba
+      size: 11455
+    - path: src/cardetector/evaluation.py
+      hash: md5
+      md5: f7cfa9f3a770c226cebe3c6d818f9629
+      size: 8813
+    - path: src/cardetector/fusion.py
+      hash: md5
+      md5: b3808e7bd4ff7bba29a2736b5e453318
+      size: 2362
+    params:
+      params.yaml:
+        evaluate_robustness:
+          seed: 0
+    outs:
+    - path: results/phase5/calibration.png
+      hash: md5
+      md5: 5ff343761e1d7f2b1d958a2811deb4e6
+      size: 100191
+    - path: results/phase5/failures.png
+      hash: md5
+      md5: cacb4186fad006119199e0e0925b1b62
+      size: 880311
+    - path: results/phase5/gallery.png
+      hash: md5
+      md5: 96d9528ec9960f47dd1fe4bec1c33a1f
+      size: 919126
+    - path: results/phase5/heatmap.png
+      hash: md5
+      md5: 4df280c71feb2a055e87d5ce7377a867
+      size: 160579
+    - path: results/phase5/metrics.md
+      hash: md5
+      md5: 5da356707bc6fd9760255fa1dbb4795a
+      size: 6021
+    - path: results/phase5/physics.png
+      hash: md5
+      md5: 7806ae8d8a75585c15dfc29dff20f623
+      size: 209754
+    - path: results/phase5/robustness.csv
+      hash: md5
+      md5: de9bfd2c1c2545aee17719abe212a194
+      size: 47547
+    - path: results/phase5/severity_curves.png
+      hash: md5
+      md5: 1494a8bf19559057848166a98261f3b3
+      size: 522518
+  run_explain:
+    cmd: python scripts/run_explain.py
+    deps:
+    - path: outputs/predictions
+      hash: md5
+      md5: 354189ef4b8410f733eda2e543e056ce.dir
+      size: 65733124
+      nfiles: 11
+    - path: outputs/train/yolo11s_cars/weights/best.pt
+      hash: md5
+      md5: 9ea6873aa9a07a0cd2e664f58e81d82c
+      size: 19338906
+    - path: outputs/vit/vit_b16_384_improved
+      hash: md5
+      md5: 301c308b71e1d66562f5a1dc07051569.dir
+      size: 346823096
+      nfiles: 4
+    - path: results/phase2/metrics.json
+      hash: md5
+      md5: 57245134ba65f4bbd024c9b087c3a82e
+      size: 30616
+    - path: scripts/run_explain.py
+      hash: md5
+      md5: c3c0106541a931ac16c8eb4d438ce562
+      size: 8619
+    - path: src/cardetector/degradations.py
+      hash: md5
+      md5: ce317ab8b854477889ed367f225054ba
+      size: 11455
+    - path: src/cardetector/explain.py
+      hash: md5
+      md5: 868f1ef98cc5fd52ee9d5d6eb36a7244
+      size: 10642
+    - path: src/cardetector/models.py
+      hash: md5
+      md5: d974786607ece3022c535f3469d12a2c
+      size: 4988
+    params:
+      params.yaml:
+        run_explain:
+          n_errors: 75
+          random_orders: 3
+          stability:
+            gaussian_psf: 2
+            low_light: 60
+            jpeg: 8
+          map_size: 64
+          seed: 1
+    outs:
+    - path: outputs/phase6
+      hash: md5
+      md5: f483623506acfc6659fdbeb97198a248.dir
+      size: 23532467
+      nfiles: 3
+  evaluate_explain:
+    cmd: python scripts/evaluate_explain.py
+    deps:
+    - path: outputs/phase6
+      hash: md5
+      md5: f483623506acfc6659fdbeb97198a248.dir
+      size: 23532467
+      nfiles: 3
+    - path: outputs/predictions
+      hash: md5
+      md5: 354189ef4b8410f733eda2e543e056ce.dir
+      size: 65733124
+      nfiles: 11
+    - path: scripts/evaluate_explain.py
+      hash: md5
+      md5: 65461cc62b2c09aaec6840f680d02f2b
+      size: 23314
+    - path: src/cardetector/evaluation.py
+      hash: md5
+      md5: f7cfa9f3a770c226cebe3c6d818f9629
+      size: 8813
+    - path: src/cardetector/explain.py
+      hash: md5
+      md5: 868f1ef98cc5fd52ee9d5d6eb36a7244
+      size: 10642
+    params:
+      params.yaml:
+        evaluate_explain:
+          k: 10
+          n_boot: 2000
+          seed: 0
+    outs:
+    - path: results/phase6/deletion.png
+      hash: md5
+      md5: cb0cd0edef4c7e61943c19eaf347157f
+      size: 98609
+    - path: results/phase6/gallery.png
+      hash: md5
+      md5: e2c7b929690c60134574ea5877df250a
+      size: 1642322
+    - path: results/phase6/metrics.json
+      hash: md5
+      md5: 3b29ec9bac5b22786970c2ec5905cb7f
+      size: 19619
+    - path: results/phase6/metrics.md
+      hash: md5
+      md5: 7e7c6cdb4a2183d19cefccaeca1271db
+      size: 5515
+    - path: results/phase6/pca.png
+      hash: md5
+      md5: 53eb48384a96de198d20f5037efd5ddb
+      size: 444634
+    - path: results/phase6/retrieval.png
+      hash: md5
+      md5: f95ba1524e36841433c3f18e47aaca55
+      size: 1249139
+    - path: results/phase6/stability.png
+      hash: md5
+      md5: 06b025805af05048058c218f0aba2f2f
+      size: 34187
+  report_figures:
+    cmd: python scripts/make_report_figures.py
+    deps:
+    - path: outputs/predictions
+      hash: md5
+      md5: 354189ef4b8410f733eda2e543e056ce.dir
+      size: 65733124
+      nfiles: 11
+    - path: results/phase1/metrics.json
+      hash: md5
+      md5: d81e7283be5bea4255f344a34e584c43
+      size: 23593
+    - path: results/phase2/metrics.json
+      hash: md5
+      md5: 57245134ba65f4bbd024c9b087c3a82e
+      size: 30616
+    - path: results/phase2/metrics.md
+      hash: md5
+      md5: f16517cc7f56d17cd5d7c1b4db31d9d6
+      size: 4253
+    - path: scripts/make_report_figures.py
+      hash: md5
+      md5: 0d3211b00ef7c72b3c27eebe389c1b32
+      size: 8584
+    outs:
+    - path: results/figures/agreement.png
+      hash: md5
+      md5: 8140a922fbbbf30966d116f992ba9ae0
+      size: 35057
+    - path: results/figures/model_comparison.png
+      hash: md5
+      md5: 5e6cf392fdbc1547b37dd3cc9ceb35e9
+      size: 49374
+    - path: results/figures/risk_coverage.png
+      hash: md5
+      md5: 40a2e12a940933d41de462dbb67bcc50
+      size: 65118

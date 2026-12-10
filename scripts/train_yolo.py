@@ -1,7 +1,7 @@
 """Train YOLO11s on Stanford Cars (195 classes): supervised closed-set baseline.
 
 HOW TO RUN: open this file in VS Code and click "Run Python File" (▶ top right).
-All parameters are in the SETTINGS block below; edit them there.
+Training parameters are in params.yaml (section train_yolo); machine settings (workers, run name) in the settings block below.
 
 Results: outputs/train/<RUN_NAME>/
     weights/best.pt   best epoch on the VALIDATION set (use this one)
@@ -16,29 +16,20 @@ import json
 import sys
 from pathlib import Path
 
+from cardetector.params import load_params
+
 # Settings (edit here)
 ROOT = Path(__file__).resolve().parents[1]
+params = load_params("train_yolo")   # experiment parameters: params.yaml, section train_yolo
 
 RUN_NAME = "yolo11s_cars"                 # output folder name; use e.g. "smoke" for a test
-MODEL = "yolo11s.pt"                      # COCO-pretrained start point (transfer learning)
+MODEL = params["model"]                   # COCO-pretrained start point (transfer learning)
 DATA = ROOT / "data" / "stanford_cars" / "yolo" / "data.yaml"   # made by make_splits.py
+WORKERS = 4               # data-loading processes; set 0 if Windows loader errors (machine setting)
+# epochs, patience, imgsz, batch, seed, optimizer, learning rate, augmentation: params.yaml (train_yolo.train_args)
+TRAIN_ARGS = {**params["train_args"], "workers": WORKERS}
 
-TRAIN_ARGS = dict(
-    epochs=80,            # set to 1 for a quick test (~2 min)
-    patience=20,          # early stopping: stop after 20 epochs without VALIDATION improvement
-    imgsz=640,            # input size in pixels
-    batch=16,             # ~4.5 GB on 8 GB GPU; lower to 8 if "CUDA out of memory"
-    workers=4,            # data-loading processes; set 0 if Windows loader errors
-    seed=0,
-    deterministic=True,
-    amp=True,             # mixed precision (faster, less memory)
-    optimizer="SGD",      # explicit: "auto" changes optimizer with the number of epochs
-    lr0=0.01,             # initial learning rate
-    momentum=0.937,
-    fliplr=0.5,           # horizontal flip: fine for cars (left/right symmetric)
-    flipud=0.0,           # no vertical flip: upside-down cars do not occur
-    plots=True,
-)
+
 def main() -> None:
     # Ultralytics prints coloured/Unicode text; force UTF-8 so the Windows console does not crash.
     for stream in (sys.stdout, sys.stderr):

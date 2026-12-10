@@ -244,3 +244,77 @@ mlflow server --backend-store-uri sqlite:///mlflow.db --port 5000 --workers 1   
 * On Windows, start the MLflow server with `--workers 1`: with the default 4 worker processes, sharing the socket fails for one of them (WinError 10022) and it is restarted.
 * The pyfunc model still needs the Hugging Face cache for the ViT architecture (see Step A); fixed in Step F.
 * The research training scripts do not log to MLflow while they run. Their results enter MLflow through the import. Live logging is added to them when they are next run (Phase 3), not by re-training now.
+
+## 9. Step C: done (10 December 2026)
+
+### What was added
+
+| file | role |
+|---|---|
+| `params.yaml` | the experiment parameters of every pipeline script (splits, training, evaluation, robustness, explanations), with the values of the reported runs |
+| `src/cardetector/params.py` | `load_params(stage)`: each script's settings block reads its section, so "Run Python File" and `dvc repro` use the same values |
+| `dvc.yaml` | the pipeline: 17 stages from the raw dataset to the README figures |
+| `dvc.lock` | the hash of every dependency, parameter and output of each stage (written by DVC) |
+| `dataset.dvc` | the raw dataset (4 parquet files, 1.97 GB), the only input of the pipeline |
+| `vit_b16_224_run.dvc` | the first ViT run (224 px), kept for Phase 1; the training script now describes the 384 px run |
+| `.dvc/config` | remote `local` = `C:/dvc-remote/car-detection` |
+| `tests/test_pipeline.py` | 51 CPU checks that dvc.yaml, params.yaml and the scripts agree |
+
+The constants that moved to `params.yaml` were checked against the script values before each replacement (40 values, all identical). The training settings rebuilt from `params.yaml` equal those recorded with the trained models (`run_info.json`, `test_metrics.json`). Machine settings (workers, inference batch size, quick-check limits) stay in the scripts because they do not change the results.
+
+### Pipeline
+
+```
+dataset.dvc -> prepare -> splits -> audit
+                               -> train_yolo*, train_vit* -> export_predictions* -> evaluate_models (Phase 1)
+                                                         -> benchmark_latency*, roi_classification* -> evaluate_hybrids (Phase 2)
+                                                         -> build_artifacts (serving calibration)
+                                                         -> run_robustness* -> evaluate_robustness (Phase 5)
+                                                         -> run_explain* -> evaluate_explain (Phase 6)
+                                                         -> report_figures
+```
+
+The stages marked * use the GPU and are **frozen**: `dvc repro` never runs them, so training is never repeated by accident. Re-running one is deliberate: `dvc unfreeze train_vit` then `dvc repro train_vit`.
+
+What is stored where:
+
+| what | where |
+|---|---|
+| raw dataset, weights, predictions, per-image intermediate files (2.8 GB) | DVC cache `.dvc/cache` + remote `C:/dvc-remote/car-detection` |
+| JPEG images, annotations, YOLO layout | not stored: re-created from the parquet files by `prepare` and `splits` (about 4 minutes) |
+| `results/`, `artifacts/` | Git, as before; DVC only records their hash (`cache: false`) |
+
+### How the existing results were recorded
+
+The outputs already on disk were recorded with `dvc commit`, without running anything. To check that the recorded outputs really come from the current code, every non-frozen stage was then forced to run again (`dvc repro -f -s <stage>`, 10 minutes, CPU). This included deleting and rebuilding all images from the parquet files.
+
+* The images, annotations and splits rebuilt from the raw data have the same hashes.
+* No file in `results/` or `artifacts/` changed (Git shows no difference): audit, Phase 1, Phase 2, serving artifacts, Phase 5, Phase 6, README figures.
+* `dvc.lock` is identical before and after.
+* The serving replay again gives 92.45 / 91.41 / 94.21 / 94.04 %, with the ViT called on 10.22 % of images.
+
+The frozen stages (training and GPU inference) were not re-run. Their outputs are the files that produced the reported results, recorded as they are.
+
+### Other changes
+
+* `build_artifacts.py` keeps the build date of `artifacts/calibration.json` when nothing else changed, so a rebuild is byte-identical.
+* MLflow runs get the tag `dvc_dataset` (the DVC hash of the raw dataset).
+
+### Commands
+
+```
+dvc status                 # what is out of date
+dvc repro                  # re-run what is out of date (never the frozen GPU stages)
+dvc dag                    # the graph
+dvc metrics show           # headline metrics of Phases 1, 2, 6
+dvc params diff            # parameters changed since the last commit
+dvc push                   # copy data / weights / predictions to C:/dvc-remote/car-detection
+dvc pull                   # restore them (new clone, other machine)
+```
+
+### Limits
+
+* The remote is a folder on the same disk: it protects against deleted or overwritten files, not against a disk failure. Another remote (external disk, cloud bucket) can be added with `dvc remote add`.
+* `data.yaml` written by `make_splits.py` contains the absolute dataset path, so on another machine `dvc status` reports `splits` as changed until it is re-run (a few seconds).
+* Auxiliary scripts outside the pipeline (dataset analysis, YOLO box evaluation, old comparison and figure scripts) keep their settings blocks; their outputs stay in Git.
+* DVC stores the data under `.dvc/cache` (2.8 GB) and the remote (2.8 GB). Free space on C: went from 31 GB to 25 GB.

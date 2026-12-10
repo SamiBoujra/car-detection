@@ -22,6 +22,8 @@ from pathlib import Path
 import numpy as np
 import yaml
 
+from cardetector.params import load_params
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -69,10 +71,11 @@ def write_split(coco: dict, ids: list[int], split: str, src_dir: Path, out: Path
 
 
 def main() -> None:
+    params = load_params("splits")   # params.yaml, section splits
     p = argparse.ArgumentParser()
     p.add_argument("--dataset", default="stanford_cars")
-    p.add_argument("--val-frac", type=float, default=0.15)
-    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--val-frac", type=float, default=params["val_frac"])
+    p.add_argument("--seed", type=int, default=params["seed"])
     a = p.parse_args()
 
     base = ROOT / "data" / a.dataset

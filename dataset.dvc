@@ -1,0 +1,6 @@
+outs:
+- md5: 6a66676a21882f06d4b307f654564bf2.dir
+  size: 1973888357
+  nfiles: 4
+  hash: md5
+  path: data/stanford_cars/parquet

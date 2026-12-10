@@ -28,13 +28,16 @@ import yaml
 from PIL import Image
 from tqdm import tqdm
 
-# Settings
+from cardetector.params import load_params  # noqa: E402
+
+# Settings  (experiment parameters: params.yaml, section audit)
+params = load_params("audit")
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data" / "stanford_cars"
 OUT = ROOT / "results" / "audit"
 OFFICIAL = {"classes": 196, "train": 8144, "test": 8041}   # Krause et al., 2013
-DHASH_MAX = 4          # Hamming distance (out of 64 bits) counted as a near-duplicate
-BOX_TOL = 1.0          # pixels of tolerance for boxes touching the border
+DHASH_MAX = params["dhash_max"]          # Hamming distance (out of 64 bits) counted as a near-duplicate
+BOX_TOL = params["box_tol"]          # pixels of tolerance for boxes touching the border
 
 
 def dhash(path: Path) -> int:

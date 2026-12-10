@@ -1,0 +1,84 @@
+# Experiment parameters: the single source for the scripts of the DVC pipeline (dvc.yaml).
+# Each script's settings block reads its section, so "Run Python File" and `dvc repro` use the same values.
+# DVC records these values in dvc.lock: changing one marks the stages that use it (and those after) as changed.
+# Values are those of the runs that produced the reported results; machine settings (workers, batch size of
+# inference, quick-check limits) stay in the scripts because they do not change the results.
+
+audit:                        # scripts/audit_dataset.py
+  dhash_max: 4                # Hamming distance (out of 64 bits) counted as a near-duplicate
+  box_tol: 1.0                # pixels of tolerance for boxes touching the border
+
+splits:                       # scripts/make_splits.py
+  val_frac: 0.15              # share of each class of the official train set held out for validation
+  seed: 0
+
+train_yolo:                   # scripts/train_yolo.py (stage frozen: dvc repro never retrains)
+  model: yolo11s.pt           # COCO-pretrained start point
+  train_args:
+    epochs: 80
+    patience: 20              # early stopping on validation
+    imgsz: 640
+    batch: 16
+    seed: 0
+    deterministic: true
+    amp: true
+    optimizer: SGD
+    lr0: 0.01
+    momentum: 0.937
+    fliplr: 0.5
+    flipud: 0.0
+    plots: true
+
+train_vit:                    # scripts/train_vit.py (stage frozen)
+  model_id: google/vit-base-patch16-384
+  img_size: 384
+  crop: full                  # full image (fair vs YOLO); "box" = ground-truth crop, an upper bound
+  epochs: 30
+  batch: 16
+  accum_steps: 2              # effective batch 32
+  lr: 0.0001                  # last transformer block (AdamW)
+  layer_decay: 0.75
+  head_lr_mult: 10
+  weight_decay: 0.05
+  warmup_epochs: 2
+  label_smoothing: 0.1
+  drop_path: 0.1
+  randaugment: true
+  mix_prob: 0.5
+  seed: 0
+
+evaluate_models:              # scripts/evaluate_models.py (Phase 1)
+  n_boot: 2000
+  seed: 0
+  bins: 15                    # ECE bins
+
+benchmark_latency:            # scripts/benchmark_latency.py (stage frozen: timings depend on the machine)
+  n_images: 300
+  warmup: 50
+  batch_sizes: [1, 8, 32]
+  throughput_iters: 30
+  seed: 0
+
+evaluate_hybrids:             # scripts/evaluate_hybrids.py (Phase 2)
+  e_tolerance: 0.0025         # adaptive: smallest ViT share within 0.25 pt of always fusing (validation)
+  n_boot: 2000
+  seed: 0
+
+run_robustness:               # scripts/run_robustness.py (Phase 5, stage frozen)
+  n_per_class: 10
+  seed: 0
+
+evaluate_robustness:          # scripts/evaluate_robustness.py
+  seed: 0
+
+run_explain:                  # scripts/run_explain.py (Phase 6, stage frozen)
+  n_errors: 75                # per model
+  random_orders: 3
+  stability: {gaussian_psf: 2, low_light: 60, jpeg: 8}
+  map_size: 64
+  seed: 1
+
+evaluate_explain:             # scripts/evaluate_explain.py
+  k: 10                       # neighbours for retrieval
+  n_boot: 2000
+  seed: 0

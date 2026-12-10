@@ -17,15 +17,18 @@ from pathlib import Path
 
 import numpy as np
 
-# Settings
+from cardetector.params import load_params  # noqa: E402
+
+# Settings  (experiment parameters: params.yaml, section run_robustness)
+params = load_params("run_robustness")
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data" / "stanford_cars"
 PRED = ROOT / "outputs" / "predictions"
 YOLO_WEIGHTS = ROOT / "outputs" / "train" / "yolo11s_cars" / "weights" / "best.pt"
 VIT_RUN = ROOT / "outputs" / "vit" / "vit_b16_384_improved"
 OUT = ROOT / "outputs" / "phase5"
-N_PER_CLASS = 10
-SEED = 0
+N_PER_CLASS = params["n_per_class"]
+SEED = params["seed"]
 BATCH = 32
 WORKERS = 6            # set 0 if Windows data-loader errors
 ONLY = None            # e.g. ["defocus", "jpeg"] to run a subset of degradations

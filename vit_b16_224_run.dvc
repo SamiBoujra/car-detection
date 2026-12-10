@@ -1,0 +1,6 @@
+outs:
+- md5: 098f633950d114895a442280b2bb15f0.dir
+  size: 345647552
+  nfiles: 4
+  hash: md5
+  path: outputs/vit/vit_b16_cars
