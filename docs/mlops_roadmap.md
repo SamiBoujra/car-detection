@@ -106,8 +106,8 @@ Each step ends with commands for you to run, and I wait for the results before t
 
 The brief received is cut off in Phase 8 ("GPU usage when available. GPU…"). Phases after that are not planned yet.
 
-## 6. Decisions needed
+## 6. Decisions (10 December 2026)
 
-1. **Docker:** install WSL2 and Docker Desktop (administrator rights and a reboot), and free some disk space. Without them, Steps F and G stop at files checked only in CI.
-2. **DVC remote:** a folder on another drive, or C: if you accept about 4.7 GB more.
-3. **Publishing:** push the `mlops` branch to GitHub so the workflows run, and later publish images to GHCR. Both are public actions; they will only happen on your go-ahead.
+1. **Docker:** you install WSL2 and Docker Desktop and free disk space before Step F. Steps A–E come first and need no Docker.
+2. **DVC remote:** a local folder on C:, `C:/dvc-remote/car-detection`, about 4.7 GB. A cloud remote can be configured later.
+3. **Publishing:** the `mlops` branch is pushed to GitHub after each step. Publishing images to GHCR will be asked separately.
