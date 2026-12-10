@@ -23,7 +23,6 @@ so a recent car still gets one of these names, and it will be wrong.
 from __future__ import annotations
 
 import json
-import os
 import sys
 import time
 from pathlib import Path
@@ -121,27 +120,17 @@ def load_vit(run_dir: Path):
     settings). Returns (predict_fn, description) or None if the run folder is incomplete."""
     if not ((run_dir / "best.pt").exists() and (run_dir / "test_metrics.json").exists()):
         return None
-    os.environ["USE_HUB_KERNELS"] = "NO"   # transformers 5.x: no Hub queries on train()/eval()
     import torch
     from PIL import Image
-    from torchvision import transforms as T
-    from transformers import AutoConfig, AutoImageProcessor, AutoModelForImageClassification
 
-    info = json.loads((run_dir / "test_metrics.json").read_text())
-    model_id, size = info["model"], info["img_size"]
+    from cardetector.models import load_vit as load_vit_model   # same loader and preprocessing as the evaluation
+
     # same class order as train_vit.py: categories sorted by id
     cats = sorted(json.loads(CLASS_META_FILE.read_text(encoding="utf-8"))["categories"], key=lambda c: c["id"])
     names = [c["name"] for c in cats]
-    cfg = AutoConfig.from_pretrained(model_id, id2label=dict(enumerate(names)),
-                                     label2id={n: i for i, n in enumerate(names)})
-    model = AutoModelForImageClassification.from_config(cfg)
-    model.load_state_dict(torch.load(run_dir / "best.pt", map_location="cpu", weights_only=True))
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    model.to(device).eval()
-    proc = AutoImageProcessor.from_pretrained(model_id)
-    # identical to eval_tf in train_vit.py: squash to a square, no crop
-    tf = T.Compose([T.Resize((size, size)), T.ToTensor(), T.Normalize(proc.image_mean, proc.image_std)])
-    kwargs = {"interpolate_pos_encoding": True} if cfg.model_type == "vit" and size != 224 else {}
+    model, tf, kwargs, info = load_vit_model(run_dir, names, device)
+    size = info["img_size"]
 
     @torch.no_grad()
     def predict(bgr: np.ndarray, k: int = 5):

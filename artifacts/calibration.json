@@ -1,0 +1,23 @@
+{
+  "t_yolo": 1.5959342353760744,
+  "t_vit": 0.5655722982676525,
+  "fusion_w": 0.56,
+  "fusion_t": 0.9660607621797489,
+  "adaptive_tau": -0.7235892704862344,
+  "adaptive_signal": "small margin",
+  "provenance": {
+    "fitted_on": "validation split (1,215 images), Phase 2",
+    "source_file": "results/phase2/metrics.json",
+    "source_commit": "f5dee71674ce8a93691e33384c6b77b36961808c",
+    "yolo_weights_sha256": "7750c7032d3ba5014fe89dd0da51e913a2a5629fd5c1cce4e6c08b298693347f",
+    "vit_weights_sha256": "d23972548785beeaafc127e7a584e0ab946cb6b363e8a8b094fd22665e82d903",
+    "built": "2026-12-10"
+  },
+  "verified_test_top1": {
+    "yolo": 0.9245,
+    "vit": 0.914125,
+    "fusion": 0.942125,
+    "adaptive": 0.940375
+  },
+  "schema_version": 1
+}

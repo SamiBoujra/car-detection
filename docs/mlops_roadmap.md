@@ -111,3 +111,46 @@ The brief received is cut off in Phase 8 ("GPU usage when available. GPU…"). P
 1. **Docker:** you install WSL2 and Docker Desktop and free disk space before Step F. Steps A–E come first and need no Docker.
 2. **DVC remote:** a local folder on C:, `C:/dvc-remote/car-detection`, about 4.7 GB. A cloud remote can be configured later.
 3. **Publishing:** the `mlops` branch is pushed to GitHub after each step. Publishing images to GHCR will be asked separately.
+
+## 7. Step A: done (10 December 2026)
+
+### What was added
+
+| file | role |
+|---|---|
+| `configs/serving.yaml` | the one configuration of the production path: models, device, calibration file, default strategy, logging |
+| `src/cardetector/config.py` | loads the YAML, applies `CARDET__SECTION__KEY` environment overrides, validates everything with pydantic (unknown keys, wrong types and invalid values fail at start-up) |
+| `src/cardetector/env.py` | `setup_logging(json_format=True)`: one JSON object per log line, extra fields included; the plain format of the research scripts is unchanged |
+| `src/cardetector/reproducibility.py` | `seed_everything`, `resolve_device` ("auto" falls back to CPU, "cuda" without a GPU is an error), SHA-256 of files, git commit of a file |
+| `src/cardetector/serving/strategies.py` | the four decision rules (yolo, vit, fusion, adaptive) as pure NumPy functions, shared by the online and offline paths |
+| `src/cardetector/serving/artifacts.py` | `Calibration` and `ClassMap`: versioned JSON artifacts with validation |
+| `src/cardetector/serving/predictor.py` | `Predictor`: loads both models once with the evaluation loaders, checks that the weights are those the calibration was fitted for, warms up, and returns a structured `Prediction` (label, calibrated confidence, top-k, strategy, routing decision, box, stage timings, class metadata) |
+| `scripts/build_artifacts.py` | writes `artifacts/calibration.json` and `artifacts/class_map.json` from the Phase 2 results, with provenance; refuses to write them unless the replay reproduces the published numbers |
+| `scripts/predict.py` | command line: `python scripts/predict.py car.jpg --strategy adaptive`, JSON output |
+| `app/car_detector_app.py` | now uses the shared ViT loader instead of its own copy (output unchanged) |
+| `tests/test_config.py`, `tests/test_serving.py` | 14 CPU tests: validation, overrides, decision rules with known answers, artifacts |
+| `tests/test_serving_gpu.py` | online Predictor against the stored offline predictions, `pytest -m gpu` |
+
+The research scripts and their settings blocks are unchanged.
+
+### Checks (all run on 10 December 2026)
+
+1. **Replay of the stored test predictions through the production decision code** (`scripts/build_artifacts.py`):
+
+   | strategy | replay | published | ViT called |
+   |---|---|---|---|
+   | yolo | 92.45 % | 92.45 % | |
+   | vit | 91.41 % | 91.41 % | |
+   | fusion | 94.21 % | 94.21 % | |
+   | adaptive | 94.04 % | 94.04 % | 10.22 % of images |
+
+2. **Online Predictor on 200 real test images** (`pytest -m gpu`): the four strategies give the same class as the offline evaluation on **200 / 200** images, and the adaptive routing is the same on 200 / 200.
+3. **CPU:** `--device cpu` runs end to end. The ViT in fp32 on the CPU gives 0.3063 instead of 0.3069 in bf16 on the GPU for the same class.
+4. **Unit tests:** 52 pass on CPU, without data or weights.
+
+### Not done in Step A
+
+* Single-call timings printed by `predict.py` (40–100 ms) are cold calls after a 2-image warm-up. They are not a latency measurement. Model and API latency are measured in Step D.
+* The research scripts still use their settings blocks; their parameters move to `params.yaml` with the DVC pipeline (Step C).
+* `load_vit` still reads the ViT architecture through `AutoConfig.from_pretrained`, which needs the Hugging Face cache (or network) once. To be fixed for containers (Step F).
+

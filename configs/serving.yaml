@@ -1,0 +1,28 @@
+# Production inference configuration (Predictor, CLI, and later the API).
+# Relative paths are resolved from the repository root. Any value can be overridden by an environment
+# variable CARDET__<SECTION>__<KEY>, e.g. CARDET__INFERENCE__STRATEGY=fusion or CARDET__DEVICE=cpu.
+
+seed: 0
+device: auto                 # auto (CUDA if available) | cuda | cpu
+
+logging:
+  level: INFO
+  json: true                 # one JSON object per line (machine-readable); false = human-readable
+
+models:
+  yolo_weights: outputs/train/yolo11s_cars/weights/best.pt
+  vit_run: outputs/vit/vit_b16_384_improved   # best.pt + test_metrics.json
+  yolo_imgsz: 640
+  yolo_conf: 0.001           # Phase 1 protocol: the class-score vector is read before this threshold matters
+  yolo_iou: 0.7
+  vit_bf16: true             # bf16 autocast on CUDA (ignored on CPU)
+  verify_checksums: true     # refuse to start if the weights differ from those the calibration was fitted for
+
+artifacts:
+  class_map: artifacts/class_map.json
+  calibration: artifacts/calibration.json
+
+inference:
+  strategy: adaptive         # yolo | vit | fusion | adaptive
+  top_k: 5
+  warmup: true
